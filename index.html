@@ -120,12 +120,6 @@ textarea::selection{background:var(--sel)}
 .pill.ok::before{background:var(--ok)} .pill.bad::before{background:var(--bad)} .pill.busy::before{background:var(--warn)}
 .pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .viewbtns{display:flex;gap:6px;flex-wrap:wrap}
-.sizebar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px;color:var(--muted)}
-.sizebar .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
-.sizebar input[type=number]{width:74px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 6px;font-variant-numeric:tabular-nums;color:var(--ink)}
-.sizebar select{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 6px}
-.sizebar label{display:flex;gap:5px;align-items:center}
-.sizebar .btn{padding:4px 9px}
 .hint{color:var(--muted);font-size:13px;margin:0}
 .hint kbd{font-family:var(--f-mono);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:var(--panel)}
 
@@ -254,19 +248,6 @@ textarea::selection{background:var(--sel)}
         <button class="btn" id="bakeBtn" title="Re-save the current look as a fresh JPEG, so new edits stack on top of it">Bake</button>
         <button class="btn" id="resetBtn">Reset</button>
       </div>
-    </div>
-    <div class="sizebar" role="group" aria-label="Picture size">
-      <span class="lbl">Size</span>
-      <input type="number" id="rsW" min="8" max="4096" aria-label="Width in pixels"> ×
-      <input type="number" id="rsH" min="8" max="4096" aria-label="Height in pixels"> px
-      <label><input type="checkbox" id="rsLock" checked> keep shape</label>
-      <button class="btn" id="rsHalf" title="Half the width and height">½</button>
-      <button class="btn" id="rsDouble" title="Double the width and height">2×</button>
-      <select id="rsMode" aria-label="Scaling" title="How pixels are scaled">
-        <option value="smooth" selected>smooth</option>
-        <option value="pixel">blocky pixels</option>
-      </select>
-      <button class="btn primary" id="rsApply" title="Scale the picture as it looks now, glitches included, and keep editing at the new size">Resize</button>
     </div>
     <div class="lab" role="toolbar" aria-label="Glitch lab">
       <div class="lab-head"><strong>Glitch lab</strong><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
@@ -551,7 +532,6 @@ function render() {
     const old = S.liveUrl; S.liveUrl = url; liveImg.src = url; if (old) setTimeout(() => URL.revokeObjectURL(old), 500);
     setStatus('ok', 'Live'); S.lastGood = true;
     S.renderMs = performance.now() - t0;
-    syncSize(probe.naturalWidth, probe.naturalHeight);
     clearTimeout(S.mapT);
     S.mapT = setTimeout(() => { if (tok === S.token) buildMap(bytes, probe); }, MAP ? 220 : 0);
   };
@@ -779,12 +759,12 @@ overlay.addEventListener('pointercancel', endDrag);
 
 /* ---------- editing ops (via insertText so Ctrl+Z keeps working) ---------- */
 const HIST = { past: [], future: [], lastType: 0 };
-const snap = () => ({ v: bodyText.value, h: hdrText.value, a: bodyText.selectionStart, b: bodyText.selectionEnd, m: S.mime });
+const snap = () => ({ v: bodyText.value, h: hdrText.value, a: bodyText.selectionStart, b: bodyText.selectionEnd });
 function snapshot() { HIST.past.push(snap()); if (HIST.past.length > 40) HIST.past.shift(); HIST.future.length = 0; }
 function stepHistory(from, to) {
   if (!from.length) { toast('Nothing to ' + (from === HIST.past ? 'undo' : 'redo') + '.'); return; }
   to.push(snap()); const st = from.pop();
-  bodyText.value = st.v; hdrText.value = st.h; if (st.m) S.mime = st.m;
+  bodyText.value = st.v; hdrText.value = st.h;
   const whole = st.b - st.a > st.v.length * 0.9;
   bodyText.setSelectionRange(whole ? 0 : st.a, whole ? 0 : st.b);
   HIST.lastType = 0; schedule(); updateMarker();
@@ -1510,54 +1490,6 @@ async function receiveHandoff() {
   toast(mime ? (h.note || 'Opened the sound from Sonify as a picture.') : 'Sonify sent a file that isn’t a picture, so it can’t be drawn. Send a picture from Databender first, then send it back.');
   return true;
 }
-
-/* ---------- resize: scale the picture as it looks now and keep editing at the new size ---------- */
-const RS = { w: 0, h: 0 };
-function syncSize(w, h) {
-  if (w === RS.w && h === RS.h) return;
-  RS.w = w; RS.h = h;
-  if (document.activeElement !== $('rsW')) $('rsW').value = w;
-  if (document.activeElement !== $('rsH')) $('rsH').value = h;
-}
-const clampSide = v => Math.max(8, Math.min(4096, Math.round(v) || 8));
-$('rsW').addEventListener('input', () => { if ($('rsLock').checked && RS.w) $('rsH').value = clampSide(+$('rsW').value * RS.h / RS.w); });
-$('rsH').addEventListener('input', () => { if ($('rsLock').checked && RS.h) $('rsW').value = clampSide(+$('rsH').value * RS.w / RS.h); });
-const scaleBy = k => { if (!RS.w) return; $('rsW').value = clampSide(RS.w * k); $('rsH').value = clampSide(RS.h * k); };
-$('rsHalf').onclick = () => scaleBy(0.5);
-$('rsDouble').onclick = () => scaleBy(2);
-function canvasBmp(c) { // 24-bit BMP of a canvas, bottom row first
-  const w = c.width, h = c.height, px = c.getContext('2d').getImageData(0, 0, w, h).data;
-  const row = (w * 3 + 3) & ~3, size = 54 + row * h, out = new Uint8Array(size), dv = new DataView(out.buffer);
-  out[0] = 0x42; out[1] = 0x4D; dv.setUint32(2, size, true); dv.setUint32(10, 54, true);
-  dv.setUint32(14, 40, true); dv.setInt32(18, w, true); dv.setInt32(22, h, true); dv.setUint16(26, 1, true); dv.setUint16(28, 24, true);
-  dv.setUint32(34, row * h, true); dv.setInt32(38, 2835, true); dv.setInt32(42, 2835, true);
-  for (let y = 0; y < h; y++) { let o = 54 + (h - 1 - y) * row; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; out[o++] = px[i + 2]; out[o++] = px[i + 1]; out[o++] = px[i]; } }
-  return out;
-}
-$('rsApply').onclick = async () => {
-  if (!liveImg.naturalWidth) { toast('There’s no picture to resize yet.'); return; }
-  const w = clampSide(+$('rsW').value), h = clampSide(+$('rsH').value);
-  if (w === liveImg.naturalWidth && h === liveImg.naturalHeight) { toast('That’s already its size.'); return; }
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-  g.imageSmoothingEnabled = $('rsMode').value === 'smooth'; g.imageSmoothingQuality = 'high';
-  g.drawImage(liveImg, 0, 0, w, h);
-  // keep the format: BMP stays BMP (good for Sonify), PNG stays PNG, everything else becomes JPEG
-  let bytes, mime = S.mime;
-  if (mime === 'image/bmp') bytes = canvasBmp(c);
-  else {
-    if (mime !== 'image/png') mime = 'image/jpeg';
-    const q = Math.min(100, Math.max(5, +$('optQ').value || 80)) / 100;
-    bytes = new Uint8Array(await (await new Promise(r => c.toBlob(r, mime, q))).arrayBuffer());
-  }
-  snapshot(); // Undo brings the old size back
-  const prevMime = S.mime; S.mime = mime;
-  const hl = headerLength(bytes, mime);
-  hdrText.value = bytesToText(bytes.subarray(0, hl)); bodyText.value = bytesToText(bytes.subarray(hl));
-  $('hdrInfo').textContent = fmtBytes(hl) + ' · ' + mime.replace('image/', '').toUpperCase();
-  bodyText.setSelectionRange(0, 0); bodyText.scrollTop = 0; MAP = null; schedule();
-  toast('Resized to ' + w + ' × ' + h + (prevMime !== mime ? ' and saved as JPEG.' : '.') + ' Undo goes back.');
-};
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {
