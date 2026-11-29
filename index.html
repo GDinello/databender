@@ -167,6 +167,8 @@ textarea::selection{background:var(--sel)}
 .lab-btns{display:flex;flex-wrap:wrap;gap:6px}
 .btn.hot{border-color:var(--mag);color:var(--mag)}
 .mode{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.sendgrp{display:inline-flex;gap:6px;align-items:center}
+.sendgrp select{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 8px}
 </style>
 </head>
 <body>
@@ -179,6 +181,13 @@ textarea::selection{background:var(--sel)}
     <button class="btn" id="sampleBtn">Sample</button>
     <button class="btn" id="saveBtn">Save glitched file</button>
     <button class="btn hot" id="videoBtn">Video generation</button>
+    <span class="sendgrp" id="sendGrp" hidden>
+      <button class="btn" id="toSonifyBtn" title="Open this picture in Sonify to hear it and edit it as sound">Send to Sonify</button>
+      <select id="sendAs" aria-label="What to send to Sonify" title="What to send to Sonify">
+        <option value="bmp" selected>raw pixels (BMP)</option>
+        <option value="file">the file as it is</option>
+      </select>
+    </span>
   </div>
 </header>
 
@@ -1440,6 +1449,48 @@ window.addEventListener('hashchange', route);
 clearReel(); renderFilm();
 if (location.hash === '#video') { const wait = () => liveImg.naturalWidth ? route() : setTimeout(wait, 200); wait(); }
 
+/* ---------- hand-off to Sonify and back (same website only: both pages share this browser storage) ---------- */
+const HANDOFF = {
+  open: () => new Promise((ok, no) => { const r = indexedDB.open('databend-handoff', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }),
+  async put(key, val) { const db = await this.open(); await new Promise((ok, no) => { const tx = db.transaction('h', 'readwrite'); tx.objectStore('h').put(val, key); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); db.close(); },
+  async take(key) { const db = await this.open(); const v = await new Promise((ok, no) => { const tx = db.transaction('h', 'readwrite'), st = tx.objectStore('h'), g = st.get(key); g.onsuccess = () => st.delete(key); tx.oncomplete = () => ok(g.result); tx.onerror = () => no(tx.error); }); db.close(); return v; },
+};
+const CAN_HANDOFF = !window.claude && /^https?:$/.test(location.protocol) && 'indexedDB' in window;
+if (CAN_HANDOFF) $('sendGrp').hidden = false;
+function bmp24(img) { // uncompressed 24-bit BMP: 54-byte header, then rows of blue-green-red pixels, bottom row first
+  const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, w, h).data, row = (w * 3 + 3) & ~3, size = 54 + row * h, out = new Uint8Array(size), dv = new DataView(out.buffer);
+  out[0] = 0x42; out[1] = 0x4D; dv.setUint32(2, size, true); dv.setUint32(10, 54, true);
+  dv.setUint32(14, 40, true); dv.setInt32(18, w, true); dv.setInt32(22, h, true); dv.setUint16(26, 1, true); dv.setUint16(28, 24, true);
+  dv.setUint32(34, row * h, true); dv.setInt32(38, 2835, true); dv.setInt32(42, 2835, true);
+  for (let y = 0; y < h; y++) { let o = 54 + (h - 1 - y) * row; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; out[o++] = px[i + 2]; out[o++] = px[i + 1]; out[o++] = px[i]; } }
+  return out;
+}
+$('toSonifyBtn').onclick = async () => {
+  if (!liveImg.naturalWidth) { toast('There’s no picture to send yet.'); return; }
+  const w = window.open('', '_blank'); // opened now, while the click still counts, then pointed at Sonify
+  try {
+    let bytes, offset, kind = $('sendAs').value;
+    if (kind === 'bmp') { bytes = bmp24(liveImg); offset = 54; }
+    else { bytes = currentBytes(); offset = hdrText.value.length; }
+    await HANDOFF.put('to-sonify', { bytes, offset, kind, name: S.name + (kind === 'bmp' ? '.bmp' : ''), at: Date.now() });
+    const url = new URL('../sonify/?handoff=1', location.href).href;
+    if (w) w.location.href = url; else location.href = url;
+  } catch (e) { if (w) w.close(); toast('Couldn’t hand the picture over: ' + (e.message || e)); }
+};
+async function receiveHandoff() {
+  if (!CAN_HANDOFF || !new URLSearchParams(location.search).has('handoff')) return false;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  let h = null; try { h = await HANDOFF.take('to-databender'); } catch (e) {}
+  if (!h || !h.bytes) { toast('Nothing was waiting to be opened. Send it again from Sonify.'); return false; }
+  const u8 = h.bytes instanceof Uint8Array ? h.bytes : new Uint8Array(h.bytes), mime = sniff(u8);
+  HIST.past.length = 0; HIST.future.length = 0; S.sourceFile = new Blob([u8]);
+  loadBytes(u8, h.name || 'from sonify', mime || 'image/bmp');
+  toast(mime ? 'Opened the sound from Sonify as a picture.' : 'Sonify sent a file that isn’t a picture, so it can’t be drawn. Send a picture from Databender first, then send it back.');
+  return true;
+}
+
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {
   document.body.classList.add('coarse');
@@ -1451,7 +1502,7 @@ if (coarse) {
     toast(on ? 'Drag on the picture to select its bytes. Tap the button again to scroll normally.' : 'The picture scrolls the page again.');
   };
 }
-makeSample();
+receiveHandoff().then(ok => { if (!ok) makeSample(); });
 })();
 </script>
 
