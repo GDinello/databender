@@ -253,6 +253,17 @@ textarea::selection{background:var(--sel)}
         <button class="btn" data-op="flip" title="Inverts the colour of blocks while keeping their brightness">Flip hue</button>
         <button class="btn primary" data-op="surprise" title="Two or three of the above at once">Surprise me</button>
       </div>
+      <div class="row">
+        <label>recipe <select id="recipeSel">
+          <option value="storm" selected>Colour storm</option>
+          <option value="mix">Mix of everything</option>
+          <option value="tear">Tears and streaks</option>
+          <option value="burn">Burn and blow out</option>
+          <option value="bands">Colour bands only</option>
+        </select></label>
+        <button class="btn primary" data-op="recipe">Generate</button>
+        <label><input type="checkbox" id="reroll" checked> start from the original each time</label>
+      </div>
       <p class="hint">Each button works on your selection if you have one (drag on the picture), otherwise on random spots. Undo takes back one press at a time.</p>
     </div>
     <p class="hint"><strong>Drag across the picture</strong> to select the bytes that draw that area, then cut, shuffle or duplicate them. It works the other way too: select text and the pink area shows which part of the picture it draws. JPEGs are stored in 8–16&nbsp;px blocks, left to right and top to bottom, so a selection runs like a paragraph of text. <span class="mode" id="mapMode"></span></p>
@@ -1044,6 +1055,7 @@ function burnLike(J, R, I, dir) {
 }
 OPS.burn = (J, R, I) => burnLike(J, R, I, -1);
 OPS.blow = (J, R, I) => burnLike(J, R, I, 1);
+OPS.recipe = (J, R, I) => STYLES[$('recipeSel').value](J, I, R);
 OPS.surprise = (J, R, I) => {
   const pool = ['bands', 'bands', 'burn', 'slide', 'drag', 'pixelate', 'crunch', 'flip'], used = new Set();
   const k = 2 + rnd(2);
@@ -1056,6 +1068,7 @@ async function runOp(name) {
   if (labBusy) return; labBusy = true;
   try {
     let bytes = currentBytes(), J = jpegDecode(bytes), fresh = false;
+    if (name === 'recipe' && $('reroll').checked && S.orig) { const Jo = jpegDecode(S.orig); if (Jo) { bytes = S.orig; J = Jo; } }
     if (!J) {
       if (!liveImg.naturalWidth) { toast('Nothing to work on yet.'); return; }
       await bake(true); bytes = currentBytes(); J = jpegDecode(bytes); fresh = true;
@@ -1160,11 +1173,11 @@ const RL = { frames: [], sel: -1, playing: true, timer: 0, cur: -1, burst: 0, re
 const rc = $('reelCanvas'), rctx = rc.getContext('2d');
 const MAXF = 60;
 const STYLES = {
-  storm(J, I) { OPS.bands(J, null, I); if (Math.random() < .7) OPS.bands(J, null, I); if (Math.random() < .35) OPS.crunch(J, null, I); if (Math.random() < .35) OPS.slide(J, null, I); if (Math.random() < .25) (Math.random() < .5 ? OPS.blow : OPS.burn)(J, null, I); },
-  mix(J, I) { OPS.surprise(J, null, I); },
-  tear(J, I) { OPS.slide(J, null, I); OPS.slide(J, null, I); if (Math.random() < .6) OPS.drag(J, null, I); if (Math.random() < .5) OPS.bands(J, null, I); },
-  burn(J, I) { (Math.random() < .5 ? OPS.burn : OPS.blow)(J, null, I); if (Math.random() < .7) OPS.bands(J, null, I); },
-  bands(J, I) { OPS.bands(J, null, I); if (Math.random() < .5) OPS.bands(J, null, I); },
+  storm(J, I, R = null) { OPS.bands(J, R, I); if (Math.random() < .7) OPS.bands(J, R, I); if (Math.random() < .35) OPS.crunch(J, R, I); if (Math.random() < .35) OPS.slide(J, R, I); if (Math.random() < .25) (Math.random() < .5 ? OPS.blow : OPS.burn)(J, R, I); },
+  mix(J, I, R = null) { OPS.surprise(J, R, I); },
+  tear(J, I, R = null) { OPS.slide(J, R, I); OPS.slide(J, R, I); if (Math.random() < .6) OPS.drag(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
+  burn(J, I, R = null) { (Math.random() < .5 ? OPS.burn : OPS.blow)(J, R, I); if (Math.random() < .7) OPS.bands(J, R, I); },
+  bands(J, I, R = null) { OPS.bands(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
 };
 async function toBitmap(src) { // downscale big photos so memory stays sane
   const b0 = await createImageBitmap(src);
