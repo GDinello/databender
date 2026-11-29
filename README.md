@@ -1,0 +1,22 @@
+# Databender
+
+Open a picture as text, cut, paste and break its bytes, and watch the image glitch live.
+
+Everything runs in your browser. Images are never uploaded anywhere.
+
+## Features
+
+- **Live text editing.** The image file is shown as text. Edit it like a text file and the picture redraws as you type.
+- **Two-way selection.** Drag across the picture to select the bytes that draw that area. Select text to see which part of the picture it draws.
+- **Glitch lab.** Buttons that edit the JPEG's blocks directly:
+  - **Colour bands** and **Burn / Blow out** shift the colour or brightness.
+  - **Slide** and **Drag down** move or repeat blocks.
+  - **Pixelate** and **Crunch** strip or exaggerate detail.
+  - **Flip hue** swaps colours for their opposites.
+  - **Surprise me** applies several at once.
+- **Header lock.** The first bytes of the file stay locked so the picture keeps loading. You can unlock them.
+- **Bake.** Saves the glitched look as a clean JPEG, so new edits stack on top.
+
+## Running it
+
+It's a single file, `index.html`, with no build step. Open it in a browser, or serve it from any static host.

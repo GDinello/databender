@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Open an image as raw text, cut, paste and corrupt its bytes, and watch the glitched picture update live.">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+<title>Databender</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Major+Mono+Display&display=swap">
+<style>
+/* Layout: hex-editor workbench — raw file text on the left, the decoded picture pinned on the right; stacks on phones. */
+:root{
+  --bg:#eceef1; --panel:#f8f9fb; --ink:#16181d; --muted:#5d6470; --line:#cfd4dc;
+  --mag:#c81d62; --cyan:#0b7f97; --ok:#1d7f4e; --bad:#b4232c; --warn:#9a6400;
+  --code-bg:#fbfcfd; --sel:rgba(200,29,98,.22);
+  --f-display:"Major Mono Display", ui-monospace, monospace;
+  --f-body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111318; --panel:#181b22; --ink:#e6e8ee; --muted:#9299a6; --line:#2b303b;
+  --mag:#ff5c9a; --cyan:#3fc6e0; --ok:#4fcf8a; --bad:#ff6b73; --warn:#f0b54a;
+  --code-bg:#0d0f13; --sel:rgba(255,92,154,.28); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111318; --panel:#181b22; --ink:#e6e8ee; --muted:#9299a6; --line:#2b303b;
+  --mag:#ff5c9a; --cyan:#3fc6e0; --ok:#4fcf8a; --bad:#ff6b73; --warn:#f0b54a;
+  --code-bg:#0d0f13; --sel:rgba(255,92,154,.28); color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 28px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}
+h1{font-family:var(--f-display);font-weight:400;font-size:26px;margin:0;letter-spacing:.02em;
+  text-shadow:-2px 0 0 color-mix(in srgb,var(--mag) 70%,transparent),2px 0 0 color-mix(in srgb,var(--cyan) 70%,transparent)}
+h1#logo{position:relative;display:inline-block;white-space:nowrap;width:calc(10ch + .3em);overflow:visible}
+h1#logo::before,h1#logo::after{content:attr(data-text);position:absolute;left:0;top:0;width:100%;pointer-events:none;opacity:0;text-shadow:none}
+h1#logo::before{color:var(--mag)}
+h1#logo::after{color:var(--cyan)}
+@media (prefers-reduced-motion:no-preference){
+  h1#logo{animation:jit 5.2s steps(1) infinite}
+  h1#logo::before{animation:sliceA 5.2s steps(1) infinite}
+  h1#logo::after{animation:sliceB 5.2s steps(1) infinite}
+  h1#logo:hover,h1#logo:hover::before,h1#logo:hover::after{animation-duration:.9s}
+}
+@keyframes jit{0%,84%,100%{transform:none}85%{transform:translate(2px,0) skewX(-8deg)}87%{transform:translate(-3px,1px)}89%{transform:skewX(12deg)}91%{transform:translate(1px,-1px)}93%{transform:none}}
+@keyframes sliceA{0%,83%,100%{opacity:0;clip-path:inset(0 0 100% 0);transform:none}
+  84%{opacity:.9;clip-path:inset(8% 0 62% 0);transform:translate(-6px,0)}
+  86%{clip-path:inset(54% 0 18% 0);transform:translate(7px,0)}
+  88%{clip-path:inset(28% 0 50% 0);transform:translate(-4px,0)}
+  90%{clip-path:inset(76% 0 4% 0);transform:translate(9px,0)}
+  92%{clip-path:inset(40% 0 40% 0);transform:translate(-2px,0)}
+  94%{opacity:0}}
+@keyframes sliceB{0%,85%,100%{opacity:0;clip-path:inset(0 0 100% 0);transform:none}
+  86%{opacity:.9;clip-path:inset(60% 0 10% 0);transform:translate(5px,0)}
+  88%{clip-path:inset(12% 0 70% 0);transform:translate(-8px,0)}
+  90%{clip-path:inset(35% 0 35% 0);transform:translate(4px,0)}
+  92%{clip-path:inset(80% 0 0 0);transform:translate(-5px,0)}
+  95%{opacity:0}}
+.tag{color:var(--muted);margin:0;flex:1 1 260px;min-width:0}
+.filebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary:hover{opacity:.88}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.work{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.work{grid-template-columns:minmax(0,1fr)}.view{order:-1;position:static!important}}
+
+.editor{min-width:0;display:flex;flex-direction:column;gap:10px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+.tools .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.tools label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.find{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.find input{width:110px;border:1px solid var(--line);background:var(--code-bg);border-radius:6px;padding:5px 8px;font-family:var(--f-mono);font-size:13px}
+
+details.hdr{border:1px dashed var(--line);border-radius:8px;background:var(--panel)}
+details.hdr summary{cursor:pointer;padding:7px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;list-style:none}
+details.hdr summary::-webkit-details-marker{display:none}
+details.hdr summary::before{content:"▸";color:var(--muted)}
+details.hdr[open] summary::before{content:"▾"}
+.lock{font-family:var(--f-mono);font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
+.lock.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.lock.off{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.hdr-body{padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
+.hdr-body p{margin:0;color:var(--muted);font-size:13px}
+
+textarea{font-variant-ligatures:none;font-kerning:none;text-rendering:optimizeSpeed;width:100%;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--code-bg);
+  font-family:var(--f-mono);font-size:12.5px;line-height:1.35;padding:10px;color:var(--ink);word-break:break-all;overflow-wrap:anywhere;tab-size:4}
+textarea::selection{background:var(--sel)}
+#hdrText{height:110px}
+#hdrText[readonly]{opacity:.7}
+#bodyText{height:min(68vh,760px);min-height:260px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;font-family:var(--f-mono)}
+
+.view{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);min-width:0;display:flex;flex-direction:column;gap:10px}
+.stage{position:relative;background:
+  repeating-conic-gradient(color-mix(in srgb,var(--line) 55%,transparent) 0 25%,transparent 0 50%) 0 0/18px 18px,var(--panel);
+  border:1px solid var(--line);border-radius:8px;min-height:220px;display:grid;place-items:center;overflow:hidden}
+.stage img{display:block;max-width:100%;max-height:72vh;width:auto;height:auto}
+#origImg{position:absolute;inset:0;margin:auto}
+.marker{position:absolute;left:0;right:0;pointer-events:none;border-top:2px solid var(--mag);background:color-mix(in srgb,var(--mag) 16%,transparent);min-height:0}
+.marker span{position:absolute;right:6px;top:2px;font-family:var(--f-mono);font-size:11px;background:var(--mag);color:#fff;padding:0 5px;border-radius:3px}
+.imgbox{position:relative;line-height:0}
+.statusrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--panel)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.ok::before{background:var(--ok)} .pill.bad::before{background:var(--bad)} .pill.busy::before{background:var(--warn)}
+.pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.viewbtns{display:flex;gap:6px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:13px;margin:0}
+.hint kbd{font-family:var(--f-mono);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:var(--panel)}
+
+.opts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--muted)}
+.opts select,.opts input[type=number]{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 6px}
+.opts input[type=number]{width:62px}
+.drop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent);
+  border:3px dashed var(--mag);font-family:var(--f-display);font-size:28px;color:var(--mag)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:8px 14px;border-radius:8px;font-size:13px;z-index:60;max-width:calc(100% - 32px)}
+#overlay{position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.coarse #overlay{touch-action:auto;cursor:default}
+.coarse.picking #overlay{touch-action:none}
+.btn[aria-pressed="true"]{background:var(--mag);border-color:var(--mag);color:#fff}
+.lab{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.lab-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lab-head strong{font-weight:600}
+.lab-head label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-left:auto}
+.lab-head input{width:110px;accent-color:var(--mag)}
+.lab-btns{display:flex;flex-wrap:wrap;gap:6px}
+.btn.hot{border-color:var(--mag);color:var(--mag)}
+.mode{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 id="logo" data-text="databender" aria-label="databender">databender</h1>
+  <p class="tag">Open a picture as text, cut, paste and break it, and watch the image change as you type.</p>
+  <div class="filebar">
+    <input type="file" id="fileIn" accept="image/*" hidden>
+    <button class="btn primary" id="openBtn">Open image…</button>
+    <button class="btn" id="sampleBtn">Sample</button>
+    <button class="btn" id="saveBtn">Save glitched file</button>
+  </div>
+</header>
+
+<div class="work">
+  <section class="editor" aria-label="File as text">
+    <div class="tools" role="toolbar" aria-label="Glitch tools">
+      <button class="btn" id="tUndo" title="Ctrl+Z">Undo</button>
+      <button class="btn" id="tRedo" title="Ctrl+Shift+Z">Redo</button>
+      <span class="sep"></span>
+      <button class="btn" id="tDup" title="Paste a copy of the selection right after it">Duplicate</button>
+      <button class="btn" id="tRev" title="Reverse the selected bytes">Reverse</button>
+      <button class="btn" id="tShuf" title="Shuffle the selected bytes">Shuffle</button>
+      <button class="btn" id="tScat" title="Randomise 8 bytes (inside the selection, or anywhere)">Scatter</button>
+      <button class="btn" id="tMove" title="Cut a random chunk and paste it somewhere else">Random move</button>
+      <span class="sep"></span>
+      <div class="find">
+        <label for="fFind">Replace</label>
+        <input id="fFind" placeholder="find" spellcheck="false" autocomplete="off">
+        <input id="fRepl" placeholder="with" spellcheck="false" autocomplete="off">
+        <button class="btn" id="tRepl">All</button>
+      </div>
+    </div>
+
+    <details class="hdr" id="hdrBox">
+      <summary><strong>Header</strong> <span id="hdrInfo" class="meta">0 bytes</span> <span class="lock on" id="lockPill">locked</span></summary>
+      <div class="hdr-body">
+        <p>The first bytes tell the browser how to read the file. Breaking them usually makes the whole picture vanish, so they stay locked unless you unlock them.</p>
+        <label class="opts"><input type="checkbox" id="unlock"> Unlock header for editing</label>
+        <textarea id="hdrText" readonly spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Header bytes"></textarea>
+      </div>
+    </details>
+
+    <textarea id="bodyText" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Image data as text"></textarea>
+    <div class="meta">
+      <span id="mSize">—</span><span id="mPos">caret —</span><span id="mSel"></span>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optJpeg" checked> Convert to JPEG on open</label>
+      <label>max side <select id="optMax"><option>640</option><option>800</option><option selected>1024</option><option>1600</option><option value="0">original</option></select></label>
+      <label>quality <input type="number" id="optQ" min="5" max="100" value="80"></label>
+      <button class="btn" id="reopenBtn">Re-open with these settings</button>
+    </div>
+  </section>
+
+  <aside class="view" aria-label="Live picture">
+    <div class="stage" id="stage">
+      <div class="imgbox" id="imgbox">
+        <img id="liveImg" alt="Glitched picture, updated live">
+        <img id="origImg" alt="Original picture" hidden>
+        <canvas id="overlay" aria-label="Drag on the picture to select its bytes"></canvas>
+      </div>
+    </div>
+    <div class="statusrow">
+      <span class="pill busy" id="status">Loading</span>
+      <div class="viewbtns">
+        <button class="btn" id="pickBtn" aria-pressed="false" hidden>Select on picture</button>
+        <button class="btn" id="holdBtn" title="Hold to see the untouched picture">Hold: original</button>
+        <button class="btn" id="bakeBtn" title="Re-save the current look as a fresh JPEG, so new edits stack on top of it">Bake</button>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+    </div>
+    <div class="lab" role="toolbar" aria-label="Glitch lab">
+      <div class="lab-head"><strong>Glitch lab</strong><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
+      <div class="lab-btns">
+        <button class="btn hot" data-op="bands" title="Shifts the average colour from a few points onward, so tinted bands stack down the picture">Colour bands</button>
+        <button class="btn hot" data-op="burn" title="Drops the brightness so far that shadows (eyes, hair, clothes) clip to black and turn burnt red, keeping only the highlights">Burn</button>
+        <button class="btn" data-op="blow" title="Pushes the brightness up until highlights clip to white">Blow out</button>
+        <button class="btn" data-op="slide" title="Slides a stretch of blocks sideways, tearing the picture horizontally">Slide</button>
+        <button class="btn" data-op="drag" title="Repeats a row of blocks downward into vertical streaks">Drag down</button>
+        <button class="btn" data-op="pixelate" title="Strips the detail out of blocks, leaving flat squares">Pixelate</button>
+        <button class="btn" data-op="crunch" title="Boosts block detail until edges go harsh and blocky">Crunch</button>
+        <button class="btn" data-op="flip" title="Inverts the colour of blocks while keeping their brightness">Flip hue</button>
+        <button class="btn primary" data-op="surprise" title="Two or three of the above at once">Surprise me</button>
+      </div>
+      <p class="hint">Each button works on your selection if you have one (drag on the picture), otherwise on random spots. Undo takes back one press at a time.</p>
+    </div>
+    <p class="hint"><strong>Drag across the picture</strong> to select the bytes that draw that area, then cut, shuffle or duplicate them. It works the other way too: select text and the pink area shows which part of the picture it draws. JPEGs are stored in 8–16&nbsp;px blocks, left to right and top to bottom, so a selection runs like a paragraph of text. <span class="mode" id="mapMode"></span></p>
+  </aside>
+</div>
+
+<div class="drop" id="drop" hidden>drop image</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- byte <-> character table (like Notepad's Windows-1252 view, but lossless) ---------- */
+const CP1252 = {0x80:'€',0x82:'‚',0x83:'ƒ',0x84:'„',0x85:'…',0x86:'†',0x87:'‡',0x88:'ˆ',0x89:'‰',0x8A:'Š',0x8B:'‹',0x8C:'Œ',0x8E:'Ž',
+  0x91:'‘',0x92:'’',0x93:'“',0x94:'”',0x95:'•',0x96:'–',0x97:'—',0x98:'˜',0x99:'™',0x9A:'š',0x9B:'›',0x9C:'œ',0x9E:'ž',0x9F:'Ÿ',
+  0x81:'\u0122',0x8D:'\u0123',0x8F:'\u0124',0x90:'\u0125',0x9D:'\u0126'};
+const T = new Array(256);
+for (let b = 0; b < 256; b++) {
+  let c;
+  if (b === 0x0A) c = '\n';
+  else if (b === 0x09) c = '\t';
+  else if (b < 0x20) c = String.fromCharCode(0x0100 + b);
+  else if (b === 0x7F) c = '\u0120';
+  else if (b >= 0x80 && b <= 0x9F) c = CP1252[b];
+  else if (b === 0xAD) c = '\u0121';
+  else c = String.fromCharCode(b);
+  T[b] = c;
+}
+const REV = new Int16Array(65536).fill(-1);
+T.forEach((c, b) => { REV[c.charCodeAt(0)] = b; });
+
+function bytesToText(u8) {
+  const parts = []; const CH = 32768;
+  for (let i = 0; i < u8.length; i += CH) {
+    const end = Math.min(u8.length, i + CH); const a = new Array(end - i);
+    for (let j = i; j < end; j++) a[j - i] = T[u8[j]];
+    parts.push(a.join(''));
+  }
+  return parts.join('');
+}
+function textToBytes(s) {
+  const out = new Uint8Array(s.length * 3); let j = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i); const v = REV[c];
+    if (v >= 0) out[j++] = v;
+    else if (c < 256) out[j++] = c;
+    else if (c < 0x800) { out[j++] = 0xC0 | (c >> 6); out[j++] = 0x80 | (c & 63); }
+    else { out[j++] = 0xE0 | (c >> 12); out[j++] = 0x80 | ((c >> 6) & 63); out[j++] = 0x80 | (c & 63); }
+  }
+  return out.subarray(0, j);
+}
+
+/* ---------- format detection ---------- */
+function sniff(u8) {
+  if (u8[0] === 0xFF && u8[1] === 0xD8) return 'image/jpeg';
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'image/png';
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'image/gif';
+  if (u8[0] === 0x42 && u8[1] === 0x4D) return 'image/bmp';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[8] === 0x57 && u8[9] === 0x45) return 'image/webp';
+  return '';
+}
+function headerLength(u8, mime) {
+  try {
+    if (mime === 'image/jpeg') {
+      let i = 2;
+      while (i < u8.length - 4) {
+        if (u8[i] !== 0xFF) { i++; continue; }
+        const m = u8[i + 1];
+        if (m === 0xFF) { i++; continue; }
+        if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
+        const len = (u8[i + 2] << 8) | u8[i + 3];
+        if (m === 0xDA) return Math.min(u8.length, i + 2 + len);
+        i += 2 + len;
+      }
+      return Math.min(u8.length, 600);
+    }
+    if (mime === 'image/png') {
+      let i = 8;
+      while (i < u8.length - 8) {
+        const len = (u8[i] << 24 >>> 0) + (u8[i + 1] << 16) + (u8[i + 2] << 8) + u8[i + 3];
+        const type = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]);
+        if (type === 'IDAT') return i + 8;
+        i += 12 + len;
+      }
+      return 33;
+    }
+    if (mime === 'image/bmp') return Math.min(u8.length, u8[10] | (u8[11] << 8) | (u8[12] << 16) | (u8[13] << 24));
+    if (mime === 'image/gif') return Math.min(u8.length, 13);
+    if (mime === 'image/webp') return Math.min(u8.length, 30);
+  } catch (e) {}
+  return 0;
+}
+
+/* ---------- state ---------- */
+const S = { name: 'sample', mime: 'image/jpeg', orig: null, origUrl: null, liveUrl: null, sourceFile: null, token: 0, lastGood: true };
+const hdrText = $('hdrText'), bodyText = $('bodyText'), liveImg = $('liveImg'), origImg = $('origImg');
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 2600);
+}
+function fmtBytes(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; }
+function setStatus(kind, text) { const s = $('status'); s.className = 'pill ' + kind; s.textContent = text; }
+
+function loadBytes(u8, name, mime) {
+  S.name = name; S.mime = mime || sniff(u8) || 'image/jpeg'; S.orig = u8;
+  const hl = headerLength(u8, S.mime);
+  hdrText.value = bytesToText(u8.subarray(0, hl));
+  bodyText.value = bytesToText(u8.subarray(hl));
+  $('hdrInfo').textContent = fmtBytes(hl) + ' · ' + S.mime.replace('image/', '').toUpperCase();
+  if (S.origUrl) URL.revokeObjectURL(S.origUrl);
+  S.origUrl = URL.createObjectURL(new Blob([u8], { type: S.mime }));
+  origImg.src = S.origUrl;
+  bodyText.scrollTop = 0;
+  if (bodyText.value.length > 2500000) toast('Big file: typing may lag. Try "max side 1024" and Re-open.');
+  render();
+}
+
+async function reencode(blob) {
+  const maxSide = +$('optMax').value; const q = Math.min(100, Math.max(5, +$('optQ').value || 80)) / 100;
+  const bmp = await createImageBitmap(blob);
+  let w = bmp.width, h = bmp.height;
+  if (maxSide && Math.max(w, h) > maxSide) { const k = maxSide / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
+  const out = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+async function openFile(file) {
+  HIST.past.length = 0; HIST.future.length = 0;
+  S.sourceFile = file; setStatus('busy', 'Opening');
+  const base = (file.name || 'image').replace(/\.[^.]+$/, '');
+  try {
+    if ($('optJpeg').checked) loadBytes(await reencode(file), base, 'image/jpeg');
+    else { const u8 = new Uint8Array(await file.arrayBuffer()); loadBytes(u8, base, sniff(u8) || file.type); }
+  } catch (e) { setStatus('bad', 'Could not open that file'); toast('That file did not open as an image. Try a JPEG or PNG.'); }
+}
+
+/* ---------- sample picture ---------- */
+async function makeSample() {
+  const w = 960, h = 640, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, h * .62);
+  sky.addColorStop(0, '#1b1446'); sky.addColorStop(.55, '#a8336f'); sky.addColorStop(1, '#ffb15e');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(255,255,255,' + (Math.random() * .7) + ')'; g.fillRect(Math.random() * w, Math.random() * h * .35, 2, 2); }
+  const sun = g.createLinearGradient(0, 150, 0, 400); sun.addColorStop(0, '#ffe98a'); sun.addColorStop(1, '#ff5f6d');
+  g.fillStyle = sun; g.beginPath(); g.arc(w / 2, 330, 150, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#a8336f'; for (let y = 290, k = 4; y < 400; y += 22, k += 2) g.fillRect(w / 2 - 160, y, 320, k);
+  g.fillStyle = '#2a1640'; g.beginPath(); g.moveTo(0, 400);
+  [[90, 300], [190, 360], [300, 270], [420, 380], [560, 310], [680, 370], [800, 280], [960, 350], [960, 420], [0, 420]].forEach(p => g.lineTo(p[0], p[1])); g.fill();
+  const floor = g.createLinearGradient(0, 400, 0, h); floor.addColorStop(0, '#24113a'); floor.addColorStop(1, '#070512');
+  g.fillStyle = floor; g.fillRect(0, 400, w, h - 400);
+  g.strokeStyle = 'rgba(80,220,255,.75)'; g.lineWidth = 2;
+  for (let i = -12; i <= 12; i++) { g.beginPath(); g.moveTo(w / 2, 400); g.lineTo(w / 2 + i * 120, h); g.stroke(); }
+  for (let t = 0; t < 1; t += .1) { const y = 400 + (h - 400) * t * t; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+  S.sourceFile = blob;
+  loadBytes(new Uint8Array(await blob.arrayBuffer()), 'sample', 'image/jpeg');
+}
+
+/* ---------- live render ---------- */
+let rt = 0;
+function schedule() { clearTimeout(rt); setStatus('busy', 'Rendering'); rt = setTimeout(render, Math.min(450, Math.max(70, (S.renderMs || 0) * 1.5))); }
+function currentBytes() {
+  const a = textToBytes(hdrText.value), b = textToBytes(bodyText.value);
+  const out = new Uint8Array(a.length + b.length); out.set(a, 0); out.set(b, a.length); return out;
+}
+function render() {
+  const tok = ++S.token, t0 = performance.now(); const bytes = currentBytes();
+  $('mSize').textContent = fmtBytes(bytes.length) + (S.orig ? ' (was ' + fmtBytes(S.orig.length) + ')' : '');
+  const url = URL.createObjectURL(new Blob([bytes], { type: S.mime }));
+  const probe = new Image();
+  probe.onload = () => {
+    if (tok !== S.token) { URL.revokeObjectURL(url); return; }
+    const old = S.liveUrl; S.liveUrl = url; liveImg.src = url; if (old) setTimeout(() => URL.revokeObjectURL(old), 500);
+    setStatus('ok', 'Live'); S.lastGood = true;
+    S.renderMs = performance.now() - t0;
+    clearTimeout(S.mapT);
+    S.mapT = setTimeout(() => { if (tok === S.token) buildMap(bytes, probe); }, MAP ? 220 : 0);
+  };
+  probe.onerror = () => {
+    URL.revokeObjectURL(url); if (tok !== S.token) return;
+    S.renderMs = performance.now() - t0;
+    S.lastGood = false; setStatus('bad', 'Broken: the browser can’t read this. Undo or keep editing');
+  };
+  probe.src = url;
+}
+function buildMap(bytes, probe) {
+    S.hl = hdrText.value.length;
+    MAP = buildJpegMap(bytes, S.hl, probe.naturalWidth, probe.naturalHeight) || linearMap(bytes.length, S.hl, probe.naturalWidth, probe.naturalHeight);
+    $('mapMode').textContent = MAP.exact
+      ? (MAP.decoded < MAP.total ? 'Block map: exact for the first ' + Math.round(MAP.decoded / MAP.total * 100) + '% of the picture, estimated after the damage.' : 'Block map: exact.')
+      : 'Block map: estimated (works best with baseline JPEGs).';
+    if (S.pendingSel && MAP.exact && S.pendingSel[1] < MAP.total) selectBlocks(S.pendingSel[0], S.pendingSel[1]);
+    S.pendingSel = null;
+    updateMarker();
+}
+
+/* ---------- byte <-> picture block map ----------
+   Walks the JPEG's Huffman-coded data (no pixel decoding) and records the byte where every
+   block (MCU) starts. Positions are offsets into the whole file. */
+let MAP = null;
+function buildHuff(counts, vals) {
+  const maxcode = new Int32Array(17).fill(-1), mincode = new Int32Array(17), valptr = new Int32Array(17);
+  let code = 0, k = 0;
+  for (let l = 1; l <= 16; l++) {
+    const n = counts[l - 1]; valptr[l] = k; mincode[l] = code;
+    if (n) { code += n; k += n; maxcode[l] = code - 1; }
+    code <<= 1;
+  }
+  return { maxcode, mincode, valptr, vals };
+}
+function buildJpegMap(u8, hl, W, H) {
+  try {
+    if (u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
+    let i = 2, comps = null, dri = 0, scan = null, start = 0; const dc = [], ac = [];
+    while (i < u8.length - 3) {
+      if (u8[i] !== 0xFF) { i++; continue; }
+      const m = u8[i + 1];
+      if (m === 0xFF) { i++; continue; }
+      if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+      const s = i + 4, e = i + 2 + ((u8[i + 2] << 8) | u8[i + 3]);
+      if (m === 0xC0 || m === 0xC1) {
+        const nc = u8[s + 5]; comps = [];
+        for (let k = 0; k < nc; k++) comps.push({ id: u8[s + 6 + k * 3], h: u8[s + 7 + k * 3] >> 4, v: u8[s + 7 + k * 3] & 15 });
+      } else if ((m >= 0xC2 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return null; // progressive / arithmetic
+      else if (m === 0xC4) {
+        let p = s;
+        while (p < e) {
+          const tc = u8[p] >> 4, th = u8[p] & 15, counts = u8.subarray(p + 1, p + 17);
+          let n = 0; for (const c of counts) n += c;
+          (tc ? ac : dc)[th] = buildHuff(counts, u8.subarray(p + 17, p + 17 + n)); p += 17 + n;
+        }
+      } else if (m === 0xDD) dri = (u8[s] << 8) | u8[s + 1];
+      else if (m === 0xDA) {
+        const ns = u8[s]; scan = [];
+        for (let k = 0; k < ns; k++) {
+          const c = comps && comps.find(c => c.id === u8[s + 1 + k * 2]); if (!c) return null;
+          const t = u8[s + 2 + k * 2]; scan.push({ c, dc: dc[t >> 4], ac: ac[t & 15] });
+        }
+        start = e; break;
+      }
+      i = e;
+    }
+    if (!comps || !scan || scan.some(x => !x.dc || !x.ac)) return null;
+    const Hm = Math.max(...comps.map(c => c.h)), Vm = Math.max(...comps.map(c => c.v));
+    let cw, ch, cols, rows; const blocks = [];
+    if (scan.length === 1) {
+      const c = scan[0].c; cw = 8 * Hm / c.h; ch = 8 * Vm / c.v;
+      cols = Math.ceil(Math.ceil(W * c.h / Hm) / 8); rows = Math.ceil(Math.ceil(H * c.v / Vm) / 8);
+      blocks.push(scan[0]);
+    } else {
+      cw = 8 * Hm; ch = 8 * Vm; cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+      for (const x of scan) for (let n = 0; n < x.c.h * x.c.v; n++) blocks.push(x);
+    }
+    const total = cols * rows, starts = new Int32Array(total + 1);
+    let pos = start, cur = 0, nb = 0, curPos = start, ended = false;
+    const bit = () => {
+      if (nb === 0) {
+        if (pos >= u8.length) { ended = true; return 0; }
+        const b = u8[pos];
+        if (b === 0xFF) { if (u8[pos + 1] === 0) { curPos = pos; pos += 2; } else { ended = true; return 0; } }
+        else { curPos = pos; pos++; }
+        cur = b; nb = 8;
+      }
+      nb--; return (cur >> nb) & 1;
+    };
+    const dec = t => {
+      let code = 0;
+      for (let l = 1; l <= 16; l++) { code = (code << 1) | bit(); if (code <= t.maxcode[l]) return t.vals[t.valptr[l] + code - t.mincode[l]]; }
+      return -1;
+    };
+    let decoded = 0;
+    outer: for (let n = 0; n < total; n++) {
+      if (dri && n > 0 && n % dri === 0) {
+        nb = 0; let p = pos, lim = Math.min(u8.length - 1, pos + 4096);
+        while (p < lim && !(u8[p] === 0xFF && u8[p + 1] >= 0xD0 && u8[p + 1] <= 0xD7)) p++;
+        if (p >= lim) break; pos = p + 2; ended = false;
+      }
+      starts[n] = nb > 0 ? curPos : pos;
+      for (const blk of blocks) {
+        const s = dec(blk.dc); if (s < 0 || s > 11) break outer;
+        for (let k = 0; k < s; k++) bit();
+        for (let k = 1; k < 64;) {
+          const rs = dec(blk.ac); if (rs < 0) break outer;
+          const r = rs >> 4, sz = rs & 15;
+          if (!sz) { if (r === 15) { k += 16; continue; } break; }
+          k += r; if (k > 63) break outer;
+          for (let q = 0; q < sz; q++) bit(); k++;
+        }
+        if (ended) break outer;
+      }
+      decoded = n + 1;
+    }
+    if (decoded < 2) return null;
+    // after damage (or the end), spread the remaining blocks evenly over the remaining bytes
+    const endByte = u8.length - ((u8[u8.length - 2] === 0xFF && u8[u8.length - 1] === 0xD9) ? 2 : 0);
+    const from = decoded < total ? starts[decoded - 1] : (nb > 0 ? curPos + 1 : pos);
+    if (decoded >= total) starts[total] = Math.min(endByte, from);
+    else for (let n = decoded; n <= total; n++) starts[n] = Math.round(from + (endByte - from) * (n - decoded + 1) / (total - decoded + 1));
+    return { exact: true, decoded, total, cols, rows, cw, ch, W, H, starts, hl };
+  } catch (e) { return null; }
+}
+function linearMap(len, hl, W, H) {
+  const rows = Math.max(1, Math.ceil(H / 8)), starts = new Int32Array(rows + 1);
+  for (let n = 0; n <= rows; n++) starts[n] = Math.round(hl + (len - hl) * n / rows);
+  return { exact: false, decoded: 0, total: rows, cols: 1, rows, cw: W, ch: 8, W, H, starts, hl };
+}
+function byteToBlock(off) { // off = file offset
+  const s = MAP.starts; let lo = 0, hi = MAP.total - 1;
+  if (off <= s[0]) return 0;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (s[mid] <= off) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
+/* ---------- selection overlay (text -> picture) ---------- */
+const overlay = $('overlay'), og = overlay.getContext('2d');
+let dragging = null;
+function updateMarker() {
+  const len = bodyText.value.length || 1, a = bodyText.selectionStart, b = bodyText.selectionEnd, hl = hdrText.value.length;
+  $('mSel').textContent = b > a ? (b - a).toLocaleString() + ' bytes selected' : '';
+  if (!MAP) { $('mPos').textContent = 'byte ' + (hl + a).toLocaleString(); return; }
+  if (overlay.width !== MAP.W || overlay.height !== MAP.H) { overlay.width = MAP.W; overlay.height = MAP.H; }
+  og.clearRect(0, 0, MAP.W, MAP.H);
+  const i0 = byteToBlock(hl + a), i1 = b > a ? byteToBlock(hl + b - 1) : i0;
+  const r0 = Math.floor(i0 / MAP.cols), c0 = i0 % MAP.cols;
+  $('mPos').textContent = 'byte ' + (hl + a).toLocaleString() + ' · ' + Math.round(a / len * 100) + '% in · ' +
+    (MAP.exact ? 'block at ' + (c0 * MAP.cw) + ',' + (r0 * MAP.ch) + ' px' : '≈ ' + (r0 * MAP.ch) + ' px down');
+  const show = b > a || document.activeElement === bodyText || dragging;
+  if (!show) return;
+  if (!S.mag) S.mag = getComputedStyle(document.documentElement).getPropertyValue('--mag').trim() || '#c81d62';
+  const mag = S.mag;
+  const scale = MAP.W / (overlay.getBoundingClientRect().width || MAP.W);
+  const { cw, ch, W } = MAP, r1 = Math.floor(i1 / MAP.cols), c1 = i1 % MAP.cols;
+  const rects = [];
+  if (r0 === r1) rects.push([c0 * cw, r0 * ch, (c1 - c0 + 1) * cw, ch]);
+  else {
+    rects.push([c0 * cw, r0 * ch, W - c0 * cw, ch]);
+    if (r1 > r0 + 1) rects.push([0, (r0 + 1) * ch, W, (r1 - r0 - 1) * ch]);
+    rects.push([0, r1 * ch, (c1 + 1) * cw, ch]);
+  }
+  og.globalAlpha = b > a ? 0.38 : 0.25; og.fillStyle = mag;
+  rects.forEach(r => og.fillRect(r[0], r[1], r[2], r[3]));
+  og.globalAlpha = 1; og.strokeStyle = mag; og.lineWidth = 2 * scale;
+  if (b > a) rects.forEach(r => og.strokeRect(r[0], r[1], r[2], r[3]));
+  else og.strokeRect(c0 * cw, r0 * ch, MAP.cols === 1 ? W : cw, ch);
+}
+document.addEventListener('selectionchange', () => { if (document.activeElement === bodyText) updateMarker(); });
+bodyText.addEventListener('focus', updateMarker);
+bodyText.addEventListener('blur', () => setTimeout(updateMarker, 0));
+window.addEventListener('resize', updateMarker);
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { S.mag = null; updateMarker(); }); } catch (e) {}
+new MutationObserver(() => { S.mag = null; updateMarker(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------- picture -> text: drag on the picture to select bytes ---------- */
+function pointBlock(e) {
+  const r = overlay.getBoundingClientRect();
+  const x = Math.min(MAP.W - 1, Math.max(0, (e.clientX - r.left) / r.width * MAP.W));
+  const y = Math.min(MAP.H - 1, Math.max(0, (e.clientY - r.top) / r.height * MAP.H));
+  const col = Math.min(MAP.cols - 1, Math.floor(x / MAP.cw)), row = Math.min(MAP.rows - 1, Math.floor(y / MAP.ch));
+  return row * MAP.cols + col;
+}
+function selectBlocks(i0, i1) {
+  const hl = hdrText.value.length, len = bodyText.value.length;
+  const a = Math.max(0, Math.min(len, MAP.starts[i0] - hl));
+  const b = Math.max(a, Math.min(len, MAP.starts[i1 + 1] - hl));
+  bodyText.setSelectionRange(a, b);
+  updateMarker();
+}
+function scrollTextTo(pos) { // measure where a character sits in the wrapped textarea
+  const cs = getComputedStyle(bodyText), m = document.createElement('div');
+  ['fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'tabSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'borderLeftWidth', 'borderRightWidth', 'wordBreak', 'overflowWrap']
+    .forEach(p => { m.style[p] = cs[p]; });
+  Object.assign(m.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', boxSizing: 'border-box', width: bodyText.clientWidth + 'px', left: '-9999px', top: '0', borderStyle: 'solid' });
+  m.textContent = bodyText.value.slice(0, pos);
+  const mark = document.createElement('span'); mark.textContent = '​'; m.appendChild(mark);
+  document.body.appendChild(m);
+  const top = mark.offsetTop; m.remove();
+  bodyText.scrollTop = Math.max(0, top - bodyText.clientHeight / 3);
+}
+overlay.addEventListener('pointerdown', e => {
+  if (!MAP || e.button > 0) return;
+  if (e.pointerType === 'touch' && !document.body.classList.contains('picking')) return;
+  e.preventDefault(); overlay.setPointerCapture(e.pointerId);
+  const i = pointBlock(e); dragging = { start: i, touch: e.pointerType === 'touch' };
+  selectBlocks(i, i);
+});
+overlay.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const i = pointBlock(e); selectBlocks(Math.min(dragging.start, i), Math.max(dragging.start, i));
+});
+const endDrag = () => {
+  if (!dragging) return;
+  const touch = dragging.touch; dragging = null;
+  const a = bodyText.selectionStart, b = bodyText.selectionEnd;
+  scrollTextTo(a);
+  if (!touch) { bodyText.focus({ preventScroll: true }); bodyText.setSelectionRange(a, b); scrollTextTo(a); }
+  updateMarker();
+};
+overlay.addEventListener('pointerup', endDrag);
+overlay.addEventListener('pointercancel', endDrag);
+
+/* ---------- editing ops (via insertText so Ctrl+Z keeps working) ---------- */
+const HIST = { past: [], future: [], lastType: 0 };
+const snap = () => ({ v: bodyText.value, h: hdrText.value, a: bodyText.selectionStart, b: bodyText.selectionEnd });
+function snapshot() { HIST.past.push(snap()); if (HIST.past.length > 40) HIST.past.shift(); HIST.future.length = 0; }
+function stepHistory(from, to) {
+  if (!from.length) { toast('Nothing to ' + (from === HIST.past ? 'undo' : 'redo') + '.'); return; }
+  to.push(snap()); const st = from.pop();
+  bodyText.value = st.v; hdrText.value = st.h;
+  const whole = st.b - st.a > st.v.length * 0.9;
+  bodyText.setSelectionRange(whole ? 0 : st.a, whole ? 0 : st.b);
+  HIST.lastType = 0; schedule(); updateMarker();
+}
+const undo = () => stepHistory(HIST.past, HIST.future), redo = () => stepHistory(HIST.future, HIST.past);
+function replaceRange(ta, start, end, text) { snapshot(); ta.setRangeText(text, start, end, 'end'); schedule(); }
+[bodyText, hdrText].forEach(ta => {
+  ta.addEventListener('beforeinput', e => {
+    if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); return; }
+    if (e.inputType === 'historyRedo') { e.preventDefault(); redo(); return; }
+    const now = Date.now(); if (now - HIST.lastType > 1000) snapshot(); HIST.lastType = now; // one undo step per typing burst
+  });
+  ta.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (k === 'y') { e.preventDefault(); redo(); }
+  });
+});
+function sel() { return [bodyText.selectionStart, bodyText.selectionEnd]; }
+function needSel() { const [a, b] = sel(); if (b <= a) { toast('Select some text first.'); return null; } return [a, b]; }
+const rnd = n => Math.floor(Math.random() * n);
+const chars = s => Array.from(s.length < 1e6 ? s : s); // per-char (all mapped chars are single units)
+
+$('tDup').onclick = () => { const r = needSel(); if (!r) return; const s = bodyText.value.slice(r[0], r[1]); replaceRange(bodyText, r[1], r[1], s); bodyText.setSelectionRange(r[1], r[1] + s.length); };
+$('tRev').onclick = () => { const r = needSel(); if (!r) return; const s = bodyText.value.slice(r[0], r[1]).split('').reverse().join(''); replaceRange(bodyText, r[0], r[1], s); bodyText.setSelectionRange(r[0], r[1]); };
+$('tShuf').onclick = () => {
+  const r = needSel(); if (!r) return; const a = bodyText.value.slice(r[0], r[1]).split('');
+  for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  replaceRange(bodyText, r[0], r[1], a.join('')); bodyText.setSelectionRange(r[0], r[1]);
+};
+$('tScat').onclick = () => {
+  let [a, b] = sel(); const len = bodyText.value.length; if (!len) return;
+  const had = b > a; if (!had) { a = 0; b = len; }
+  const pos = []; for (let k = 0; k < 8; k++) pos.push(a + rnd(b - a));
+  const lo = Math.min(...pos), hi = Math.max(...pos) + 1;
+  const seg = bodyText.value.slice(lo, hi).split('');
+  pos.forEach(p => { seg[p - lo] = T[rnd(256)]; });
+  replaceRange(bodyText, lo, hi, seg.join(''));
+  if (had) bodyText.setSelectionRange(a, b);
+};
+$('tMove').onclick = () => {
+  const v = bodyText.value; if (v.length < 400) return;
+  const n = 20 + rnd(Math.min(600, v.length / 20)); const from = rnd(v.length - n);
+  const chunk = v.slice(from, from + n);
+  let to = rnd(v.length - n);
+  const lo = Math.min(from, to), hi = Math.max(from + n, to + n);
+  const rest = v.slice(lo, from) + v.slice(from + n, hi);
+  const at = to - lo;
+  const seg = rest.slice(0, at) + chunk + rest.slice(at);
+  replaceRange(bodyText, lo, hi, seg);
+  bodyText.setSelectionRange(to, to + n);
+  toast('Moved ' + n + ' bytes from ' + Math.round(from / v.length * 100) + '% to ' + Math.round(to / v.length * 100) + '%');
+};
+$('tRepl').onclick = () => {
+  const f = $('fFind').value, w = $('fRepl').value; if (!f) { toast('Type something to find.'); return; }
+  let [a, b] = sel(); const scoped = b > a; if (!scoped) { a = 0; b = bodyText.value.length; }
+  const seg = bodyText.value.slice(a, b); const parts = seg.split(f); const count = parts.length - 1;
+  if (!count) { toast('No “' + f + '” found' + (scoped ? ' in the selection.' : '.')); return; }
+  replaceRange(bodyText, a, b, parts.join(w));
+  toast('Replaced ' + count.toLocaleString() + (scoped ? ' in selection' : ''));
+};
+$('tUndo').onclick = undo;
+$('tRedo').onclick = redo;
+
+bodyText.addEventListener('input', schedule);
+hdrText.addEventListener('input', schedule);
+
+$('unlock').onchange = e => {
+  hdrText.readOnly = !e.target.checked;
+  const p = $('lockPill'); p.className = 'lock ' + (e.target.checked ? 'off' : 'on'); p.textContent = e.target.checked ? 'unlocked' : 'locked';
+};
+
+/* ---------- view buttons ---------- */
+const hold = $('holdBtn');
+const showOrig = on => { origImg.hidden = !on; liveImg.style.visibility = on ? 'hidden' : ''; };
+hold.addEventListener('pointerdown', e => { e.preventDefault(); showOrig(true); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hold.addEventListener(ev, () => showOrig(false)));
+hold.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); showOrig(true); } });
+hold.addEventListener('keyup', () => showOrig(false));
+
+$('resetBtn').onclick = () => {
+  if (!S.orig) return;
+  const hl = headerLength(S.orig, S.mime);
+  snapshot();
+  hdrText.value = bytesToText(S.orig.subarray(0, hl));
+  bodyText.value = bytesToText(S.orig.subarray(hl));
+  bodyText.setSelectionRange(0, 0); schedule();
+  toast('Back to the original. Undo brings your edits back.');
+};
+$('bakeBtn').onclick = () => bake(false);
+async function bake(quiet) {
+  if (!liveImg.naturalWidth) return;
+  const c = document.createElement('canvas'); c.width = liveImg.naturalWidth; c.height = liveImg.naturalHeight;
+  c.getContext('2d').drawImage(liveImg, 0, 0);
+  const q = Math.min(100, Math.max(5, +$('optQ').value || 80)) / 100;
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  S.sourceFile = blob;
+  loadBytes(new Uint8Array(await blob.arrayBuffer()), S.name.replace(/-baked$/, '') + '-baked', 'image/jpeg');
+  if (!quiet) toast('Baked. The glitch is now part of a clean JPEG, ready for another round.');
+}
+
+/* ---------- glitch lab: edits the JPEG's blocks directly, then re-writes the data ----------
+   Every 8x8 block stores an average colour (DC) and detail (AC). DC is stored as the difference
+   from the previous block, so nudging it shifts the colour of everything after it. */
+function jpegDecode(u8) {
+  try {
+    if (u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
+    let i = 2, comps = null, dri = 0, scan = null, start = 0; const dc = [], ac = [], qt = [];
+    while (i < u8.length - 3) {
+      if (u8[i] !== 0xFF) { i++; continue; }
+      const m = u8[i + 1];
+      if (m === 0xFF) { i++; continue; }
+      if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+      const s = i + 4, e = i + 2 + ((u8[i + 2] << 8) | u8[i + 3]);
+      if (m === 0xC0 || m === 0xC1) {
+        const nc = u8[s + 5]; comps = [];
+        for (let k = 0; k < nc; k++) comps.push({ id: u8[s + 6 + k * 3], h: u8[s + 7 + k * 3] >> 4, v: u8[s + 7 + k * 3] & 15, tq: u8[s + 8 + k * 3] });
+      } else if ((m >= 0xC2 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return null;
+      else if (m === 0xDB) {
+        let p = s;
+        while (p < e) { const pq = u8[p] >> 4, tq = u8[p] & 15; qt[tq] = pq ? (u8[p + 1] << 8 | u8[p + 2]) : u8[p + 1]; p += 1 + 64 * (pq ? 2 : 1); }
+      } else if (m === 0xC4) {
+        let p = s;
+        while (p < e) {
+          const tc = u8[p] >> 4, th = u8[p] & 15, counts = u8.slice(p + 1, p + 17);
+          let n = 0; for (const c of counts) n += c;
+          const vals = u8.slice(p + 17, p + 17 + n), t = buildHuff(counts, vals);
+          const code = new Int32Array(256), len = new Uint8Array(256);
+          for (let l = 1, c = 0, k = 0; l <= 16; l++) { for (let q = 0; q < counts[l - 1]; q++) { code[vals[k]] = c; len[vals[k]] = l; c++; k++; } c <<= 1; }
+          t.code = code; t.len = len; (tc ? ac : dc)[th] = t; p += 17 + n;
+        }
+      } else if (m === 0xDD) dri = (u8[s] << 8) | u8[s + 1];
+      else if (m === 0xDA) {
+        const ns = u8[s]; scan = [];
+        for (let k = 0; k < ns; k++) {
+          const c = comps && comps.find(c => c.id === u8[s + 1 + k * 2]); if (!c) return null;
+          const t = u8[s + 2 + k * 2]; scan.push({ c, dc: dc[t >> 4], ac: ac[t & 15], q: qt[c.tq] || 8 });
+        }
+        start = e; break;
+      }
+      i = e;
+    }
+    if (!comps || !scan || scan.some(x => !x.dc || !x.ac)) return null;
+    // frame size from SOF
+    let fw = 0, fh = 0;
+    for (let p = 2; p < start - 8; p++) if (u8[p] === 0xFF && (u8[p + 1] === 0xC0 || u8[p + 1] === 0xC1)) { fh = (u8[p + 5] << 8) | u8[p + 6]; fw = (u8[p + 7] << 8) | u8[p + 8]; break; }
+    const Hm = Math.max(...comps.map(c => c.h)), Vm = Math.max(...comps.map(c => c.v));
+    let cols, rows; const slots = [];
+    if (scan.length === 1) { const c = scan[0].c; cols = Math.ceil(Math.ceil(fw * c.h / Hm) / 8); rows = Math.ceil(Math.ceil(fh * c.v / Vm) / 8); slots.push(0); }
+    else { cols = Math.ceil(fw / (8 * Hm)); rows = Math.ceil(fh / (8 * Vm)); scan.forEach((x, si) => { for (let n = 0; n < x.c.h * x.c.v; n++) slots.push(si); }); }
+    const total = cols * rows, bpm = slots.length, coef = new Int16Array(total * bpm * 64);
+    let pos = start, cur = 0, nb = 0, ended = false;
+    const bit = () => {
+      if (nb === 0) {
+        if (pos >= u8.length) { ended = true; return 0; }
+        const b = u8[pos];
+        if (b === 0xFF) { if (u8[pos + 1] === 0) pos += 2; else { ended = true; return 0; } } else pos++;
+        cur = b; nb = 8;
+      }
+      nb--; return (cur >> nb) & 1;
+    };
+    const recv = s => { let v = 0; for (let k = 0; k < s; k++) v = (v << 1) | bit(); return s && v < (1 << (s - 1)) ? v - (1 << s) + 1 : v; };
+    const dec = t => { let code = 0; for (let l = 1; l <= 16; l++) { code = (code << 1) | bit(); if (code <= t.maxcode[l]) return t.vals[t.valptr[l] + code - t.mincode[l]]; } return -1; };
+    const pred = new Int32Array(scan.length);
+    for (let n = 0; n < total; n++) {
+      if (dri && n > 0 && n % dri === 0) {
+        nb = 0; let p = pos; const lim = Math.min(u8.length - 1, pos + 4096);
+        while (p < lim && !(u8[p] === 0xFF && u8[p + 1] >= 0xD0 && u8[p + 1] <= 0xD7)) p++;
+        if (p >= lim) return null; pos = p + 2; ended = false; pred.fill(0);
+      }
+      for (let sl = 0; sl < bpm; sl++) {
+        const si = slots[sl], x = scan[si], base = (n * bpm + sl) * 64;
+        const s = dec(x.dc); if (s < 0 || s > 11) return null;
+        pred[si] += recv(s); coef[base] = pred[si];
+        for (let k = 1; k < 64;) {
+          const rs = dec(x.ac); if (rs < 0) return null;
+          const r = rs >> 4, sz = rs & 15;
+          if (!sz) { if (r === 15) { k += 16; continue; } break; }
+          k += r; if (k > 63) return null;
+          coef[base + k] = recv(sz); k++;
+        }
+        if (ended) return null;
+      }
+    }
+    return { start, dri, scan, slots, bpm, cols, rows, total, coef, ncomp: scan.length };
+  } catch (e) { return null; }
+}
+function jpegEncode(J) {
+  let out = new Uint8Array(J.coef.length / 4 + 1024), o = 0, acc = 0, n = 0;
+  const ensure = () => { if (o + 4 >= out.length) { const nu = new Uint8Array(out.length * 2); nu.set(out); out = nu; } };
+  const push = b => { ensure(); out[o++] = b; if (b === 0xFF) out[o++] = 0; };
+  const put = (code, len) => { for (let k = len - 1; k >= 0; k--) { acc = (acc << 1) | ((code >> k) & 1); if (++n === 8) { push(acc); acc = 0; n = 0; } } };
+  const flush = () => { while (n) put(1, 1); };
+  const cat = v => v === 0 ? 0 : 32 - Math.clz32(Math.abs(v));
+  const bitsOf = (v, s) => v >= 0 ? v : v + (1 << s) - 1;
+  const pred = new Int32Array(J.ncomp);
+  for (let m = 0; m < J.total; m++) {
+    if (J.dri && m > 0 && m % J.dri === 0) { flush(); ensure(); out[o++] = 0xFF; out[o++] = 0xD0 + ((m / J.dri - 1) & 7); pred.fill(0); }
+    for (let sl = 0; sl < J.bpm; sl++) {
+      const si = J.slots[sl], x = J.scan[si], base = (m * J.bpm + sl) * 64, c = J.coef;
+      let diff = c[base] - pred[si], s = Math.min(11, cat(diff));
+      while (s > 0 && !x.dc.len[s]) s--;
+      const lim = (1 << s) - 1; diff = Math.max(-lim, Math.min(lim, diff));
+      if (s === 0) diff = 0;
+      put(x.dc.code[s], x.dc.len[s]); if (s) put(bitsOf(diff, s), s);
+      pred[si] += diff;
+      let run = 0;
+      for (let k = 1; k < 64; k++) {
+        let v = c[base + k];
+        if (!v) { run++; continue; }
+        let sz = Math.min(10, cat(v));
+        while (sz > 0 && !x.ac.len[(Math.min(run, 15) << 4) | sz]) sz--;
+        if (!sz) { run++; continue; }
+        const l = (1 << sz) - 1; v = Math.max(-l, Math.min(l, v));
+        while (run > 15) { put(x.ac.code[0xF0], x.ac.len[0xF0]); run -= 16; }
+        const sym = (run << 4) | sz; put(x.ac.code[sym], x.ac.len[sym]); put(bitsOf(v, sz), sz); run = 0;
+      }
+      if (run) put(x.ac.code[0], x.ac.len[0]);
+    }
+  }
+  flush();
+  const res = new Uint8Array(o + 2); res.set(out.subarray(0, o)); res[o] = 0xFF; res[o + 1] = 0xD9;
+  return res;
+}
+
+/* the operations: J = decoded image, R = [firstBlock, lastBlock] or null, I = strength 1..5 */
+const strength = () => +$('labI').value;
+function randRanges(J, k, I) {
+  const out = [];
+  for (let q = 0; q < k; q++) {
+    const s = rnd(Math.floor(J.total * 0.92)), len = J.cols * (1 + rnd(1 + I)) + rnd(J.cols);
+    out.push([s, Math.min(J.total - 1, s + len)]);
+  }
+  return out;
+}
+function eachSlot(J, m, fn) { for (let sl = 0; sl < J.bpm; sl++) fn((m * J.bpm + sl) * 64, J.slots[sl]); }
+const OPS = {
+  bands(J, R, I) {
+    const lo = R ? R[0] : Math.round(J.total * 0.03), hi = R ? R[1] : J.total - 1;
+    const k = R ? 1 + rnd(2) : 2 + rnd(2) + Math.floor(I / 2), pts = [];
+    for (let q = 0; q < k; q++) pts.push(lo + rnd(Math.max(1, hi - lo)));
+    pts.sort((a, b) => a - b).forEach(p => {
+      const ch = J.ncomp === 1 ? 0 : [0, 0, 1, 1, 2, 2][rnd(6)];
+      const pix = (18 + rnd(20 + 14 * I)) * (Math.random() < .5 ? -1 : 1);
+      const off = Math.round(pix * 8 / J.scan[ch].q);
+      for (let m = p; m <= hi; m++) eachSlot(J, m, (b, si) => { if (si === ch) J.coef[b] += off; });
+    });
+  },
+  slide(J, R, I) {
+    (R ? [R] : randRanges(J, 1 + Math.floor(I / 2), I)).forEach(([s, e]) => {
+      const L = e - s + 1; if (L < 2) return;
+      const d = 1 + rnd(Math.max(1, Math.min(L - 1, Math.floor(J.cols * (0.1 + I * 0.08)))));
+      const sz = J.bpm * 64, src = J.coef.slice(s * sz, (e + 1) * sz);
+      for (let q = 0; q < L; q++) J.coef.set(src.subarray(q * sz, (q + 1) * sz), (s + (q + d) % L) * sz);
+    });
+  },
+  drag(J, R, I) {
+    const sz = J.bpm * 64, copy = (from, to) => J.coef.copyWithin(to * sz, from * sz, (from + 1) * sz);
+    if (R) {
+      const r0 = Math.floor(R[0] / J.cols);
+      for (let m = R[0]; m <= R[1]; m++) { const r = Math.floor(m / J.cols); if (r > r0) copy(r0 * J.cols + m % J.cols, m); }
+      return;
+    }
+    for (let q = 0; q < 1 + rnd(2); q++) {
+      const r = rnd(Math.max(1, J.rows - 3)), c0 = rnd(J.cols), c1 = Math.min(J.cols - 1, c0 + Math.floor(J.cols / 6) + rnd(Math.ceil(J.cols / 2)));
+      const h = 2 + rnd(3 + 2 * I);
+      for (let rr = r + 1; rr <= Math.min(J.rows - 1, r + h); rr++) for (let c = c0; c <= c1; c++) copy(r * J.cols + c, rr * J.cols + c);
+    }
+  },
+  pixelate(J, R, I) {
+    (R ? [R] : randRanges(J, 1 + rnd(2), I)).forEach(([s, e]) => {
+      for (let m = s; m <= e; m++) eachSlot(J, m, b => J.coef.fill(0, b + 1, b + 64));
+    });
+  },
+  crunch(J, R, I) {
+    const f = 1.8 + I * 0.8;
+    (R ? [R] : randRanges(J, 1 + rnd(2), I)).forEach(([s, e]) => {
+      for (let m = s; m <= e; m++) eachSlot(J, m, b => { for (let k = 1; k < 64; k++) J.coef[b + k] = Math.max(-1023, Math.min(1023, Math.round(J.coef[b + k] * f))); });
+    });
+  },
+  flip(J, R, I) {
+    (R ? [R] : randRanges(J, 1 + rnd(2), I)).forEach(([s, e]) => {
+      for (let m = s; m <= e; m++) eachSlot(J, m, (b, si) => { if (J.ncomp === 1 || si > 0) for (let k = 0; k < 64; k++) J.coef[b + k] = -J.coef[b + k]; });
+    });
+  },
+};
+/* shift one channel's average colour (in pixel units) for blocks lo..hi; big shifts clip to black or white */
+function dcShift(J, lo, hi, ch, pix) {
+  if (ch >= J.ncomp) return;
+  const off = Math.round(pix * 8 / J.scan[ch].q);
+  for (let m = lo; m <= hi; m++) eachSlot(J, m, (b, si) => { if (si === ch) J.coef[b] += off; });
+}
+function burnLike(J, R, I, dir) {
+  const lo = R ? R[0] : Math.floor(J.total * (0.05 + Math.random() * 0.5)), hi = R ? R[1] : J.total - 1;
+  dcShift(J, lo, hi, 0, dir * (95 + rnd(25) + 14 * I));          // brightness: crush shadows / blow highlights
+  dcShift(J, lo, hi, 2, dir * (8 + rnd(18)) * (dir < 0 ? -1 : 1)); // burn goes red, blow-out goes warm white
+  dcShift(J, lo, hi, 1, -(6 + rnd(16)));
+}
+OPS.burn = (J, R, I) => burnLike(J, R, I, -1);
+OPS.blow = (J, R, I) => burnLike(J, R, I, 1);
+OPS.surprise = (J, R, I) => {
+  const pool = ['bands', 'bands', 'burn', 'slide', 'drag', 'pixelate', 'crunch', 'flip'], used = new Set();
+  const k = 2 + rnd(2);
+  while (used.size < k) used.add(pool[rnd(pool.length)]);
+  used.forEach(name => OPS[name](J, R, I));
+};
+
+let labBusy = false;
+async function runOp(name) {
+  if (labBusy) return; labBusy = true;
+  try {
+    let bytes = currentBytes(), J = jpegDecode(bytes), fresh = false;
+    if (!J) {
+      if (!liveImg.naturalWidth) { toast('Nothing to work on yet.'); return; }
+      await bake(true); bytes = currentBytes(); J = jpegDecode(bytes); fresh = true;
+      if (J) toast('The data was too damaged to edit block by block, so I baked it into a clean JPEG first.');
+    }
+    if (!J) { toast('These tools need a JPEG. Tick “Convert to JPEG on open” and re-open the image.'); return; }
+    let R = null;
+    const a = bodyText.selectionStart, b = bodyText.selectionEnd;
+    if (!fresh && b > a && MAP && MAP.exact && MAP.total === J.total) R = [byteToBlock(hdrText.value.length + a), byteToBlock(hdrText.value.length + b - 1)];
+    OPS[name](J, R, strength());
+    const body = bytesToText(jpegEncode(J));
+    snapshot();
+    if (J.start !== hdrText.value.length) hdrText.value = bytesToText(bytes.subarray(0, J.start));
+    S.pendingSel = R;
+    bodyText.value = body; bodyText.setSelectionRange(0, 0); schedule();
+  } finally { labBusy = false; }
+}
+document.querySelectorAll('[data-op]').forEach(btn => btn.addEventListener('click', () => runOp(btn.dataset.op)));
+$('labI').addEventListener('input', e => { $('labIv').textContent = e.target.value; });
+
+/* ---------- open / drop / paste ---------- */
+$('openBtn').onclick = () => $('fileIn').click();
+$('fileIn').onchange = e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
+$('sampleBtn').onclick = makeSample;
+$('reopenBtn').onclick = () => { if (S.sourceFile) openFile(S.sourceFile instanceof File ? S.sourceFile : new File([S.sourceFile], S.name + '.jpg')); };
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragDepth++; $('drop').hidden = false; } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')) || e.dataTransfer.files[0]; if (f) openFile(f);
+});
+document.addEventListener('paste', e => {
+  if (e.target === bodyText || e.target === hdrText || e.target.tagName === 'INPUT') return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); openFile(f); }
+});
+
+/* ---------- save ---------- */
+let downloads = null;
+if (window.claude?.use) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+$('saveBtn').onclick = async () => {
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }[S.mime];
+  let data, fname;
+  if (ext && S.lastGood) { data = new Blob([currentBytes()], { type: S.mime }); fname = 'glitch-' + S.name + '.' + ext; }
+  else {
+    if (!liveImg.naturalWidth) { toast('Nothing to save yet.'); return; }
+    const c = document.createElement('canvas'); c.width = liveImg.naturalWidth; c.height = liveImg.naturalHeight;
+    c.getContext('2d').drawImage(liveImg, 0, 0);
+    data = await new Promise(r => c.toBlob(r, 'image/png')); fname = 'glitch-' + S.name + '.png';
+  }
+  if (!downloads) {
+    if (!window.claude) { // running on your own website: a normal browser download
+      const u = URL.createObjectURL(data), a = document.createElement('a');
+      a.href = u; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Saved ' + fname); return;
+    }
+    toast('Saving isn’t available here. Right-click or long-press the picture and choose Save image.'); return;
+  }
+  try { await downloads.save({ filename: fname, data }); toast('Saved ' + fname); }
+  catch (err) {
+    const code = err?.code;
+    if (code === 'declined') return;
+    toast(code === 'rate_limited' ? 'A save is already waiting for you. Try again in a moment.' : 'Couldn’t save here. Right-click or long-press the picture to save it.');
+  }
+};
+
+(() => { // every few seconds, a couple of letters in the title turn into raw bytes for a moment
+  const logo = $('logo'), word = 'databender';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const set = t => { logo.textContent = t; logo.dataset.text = t; };
+  const burst = () => {
+    let n = 0;
+    const tick = () => {
+      const a = word.split(''); const k = 1 + rnd(3);
+      for (let q = 0; q < k; q++) a[rnd(a.length)] = T[0x80 + rnd(0x80)];
+      set(a.join(''));
+      if (++n < 4) setTimeout(tick, 55 + rnd(60)); else setTimeout(() => set(word), 90);
+    };
+    tick(); setTimeout(burst, 2600 + rnd(4200));
+  };
+  setTimeout(burst, 1800);
+  logo.addEventListener('pointerenter', () => { const a = word.split(''); a[rnd(a.length)] = T[0x80 + rnd(0x80)]; set(a.join('')); setTimeout(() => set(word), 140); });
+})();
+const coarse = matchMedia('(pointer: coarse)').matches;
+if (coarse) {
+  document.body.classList.add('coarse');
+  $('optMax').value = '800';
+  const pb = $('pickBtn'); pb.hidden = false;
+  pb.onclick = () => {
+    const on = !document.body.classList.contains('picking');
+    document.body.classList.toggle('picking', on); pb.setAttribute('aria-pressed', on);
+    toast(on ? 'Drag on the picture to select its bytes. Tap the button again to scroll normally.' : 'The picture scrolls the page again.');
+  };
+}
+makeSample();
+})();
+</script>
+
+</body>
+</html>
