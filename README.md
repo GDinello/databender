@@ -21,6 +21,7 @@ Everything runs in your browser. Images are never uploaded anywhere.
   [Sonify](https://gdinello.github.io/sonify/) as sound, either as raw pixels (an uncompressed BMP)
   or as the file itself. Edit it there as audio, then **Send to Databender** brings it back as a
   glitched picture.
+- **Resize.** Set a new width and height (or use ½ / 2×), with smooth or blocky-pixel scaling. The picture is scaled as it looks now, glitches included, and keeps its format (a BMP from Sonify stays a BMP). Undo goes back.
 - **Bake.** Saves the glitched look as a clean JPEG, so new edits stack on top.
 
 ## Running it
