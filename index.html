@@ -306,12 +306,25 @@ textarea::selection{background:var(--sel)}
         <label>length <select id="vlen"><option>5</option><option selected>10</option><option>15</option><option>30</option></select> s</label>
       </div>
       <div class="row">
+        <label>feedback <select id="fbMode">
+          <option value="off" selected>Off</option>
+          <option value="echo">Echo trails</option>
+          <option value="tunnel">Zoom tunnel</option>
+          <option value="spin">Spin tunnel</option>
+          <option value="smear">Side smear</option>
+          <option value="diff">Psychedelic</option>
+          <option value="glow">Glow</option>
+        </select></label>
+        <label>amount <input type="range" id="fbAmt" min="30" max="95" value="78"></label>
+        <label id="fbHueWrap"><input type="checkbox" id="fbHue"> colour drift</label>
+      </div>
+      <div class="row">
         <button class="btn primary" id="recBtn">Record video</button>
         <button class="btn hot" id="saveVid" hidden>Save video</button>
         <span class="mode" id="recStatus"></span>
       </div>
       <div class="prog" id="recProg" hidden><i></i></div>
-      <p class="hint">Recording plays the reel in real time, so a 10&nbsp;s video takes 10&nbsp;s. Pictures are cropped from the centre to fit the format.</p>
+      <p class="hint">Recording plays the reel in real time, so a 10&nbsp;s video takes 10&nbsp;s. Pictures are cropped from the centre to fit the format. Feedback feeds each picture back into the next one, like pointing a camera at its own screen.</p>
     </div>
   </section>
   <aside class="vview" aria-label="Reel preview">
@@ -1265,12 +1278,57 @@ function clearReel() {
   const [w, h] = outDims(); rc.width = w; rc.height = h;
   rctx.fillStyle = '#111'; rctx.fillRect(0, 0, w, h);
 }
+/* feedback: the previous output is copied, transformed and laid back over the new frame */
+const pc = document.createElement('canvas'), pctx = pc.getContext('2d');
+const FB = {
+  echo:   { s: 1.0,   rot: 0,   dx: 0,     op: 'source-over' },
+  tunnel: { s: 1.035, rot: 0,   dx: 0,     op: 'source-over' },
+  spin:   { s: 1.025, rot: 1.6, dx: 0,     op: 'source-over' },
+  smear:  { s: 1.0,   rot: 0,   dx: 0.022, op: 'lighten' },
+  diff:   { s: 1.012, rot: 0.4, dx: 0,     op: 'difference' },
+  glow:   { s: 1.018, rot: 0,   dx: 0,     op: 'screen', k: 0.8 },
+};
+const canFilter = (() => { try { const t = document.createElement('canvas').getContext('2d'); t.filter = 'hue-rotate(10deg)'; return t.filter === 'hue-rotate(10deg)'; } catch (e) { return false; } })();
+if (!canFilter) $('fbHueWrap').hidden = true;
+function drawCover(ctx, b, ow, oh) {
+  const s = Math.max(ow / b.width, oh / b.height), sw = ow / s, sh = oh / s;
+  ctx.drawImage(b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh, 0, 0, ow, oh);
+}
+function paintFrame() {
+  const f = RL.frames[RL.cur]; if (!f) return;
+  const [ow, oh] = outDims();
+  if (rc.width !== ow || rc.height !== oh) { rc.width = ow; rc.height = oh; }
+  if (pc.width !== ow || pc.height !== oh) { pc.width = ow; pc.height = oh; }
+  const mode = $('fbMode').value;
+  if (mode === 'off') { rctx.fillStyle = '#000'; rctx.fillRect(0, 0, ow, oh); drawCover(rctx, f.bmp, ow, oh); return; }
+  const P = FB[mode], a = (+$('fbAmt').value / 100) * (P.k || 1);
+  pctx.globalCompositeOperation = 'copy'; pctx.drawImage(rc, 0, 0);
+  rctx.globalCompositeOperation = 'source-over'; rctx.globalAlpha = 1; rctx.filter = 'none';
+  drawCover(rctx, f.bmp, ow, oh);
+  rctx.save();
+  rctx.globalAlpha = a; rctx.globalCompositeOperation = P.op;
+  if (canFilter && $('fbHue').checked) rctx.filter = 'hue-rotate(14deg) saturate(1.15)';
+  rctx.translate(ow / 2 + P.dx * ow * RL.dir, oh / 2);
+  rctx.rotate(P.rot * Math.PI / 180 * RL.dir);
+  rctx.scale(P.s, P.s);
+  rctx.drawImage(pc, -ow / 2, -oh / 2);
+  rctx.restore();
+}
+RL.dir = 1; RL.raf = 0;
+function fbLoop() {
+  RL.raf = 0;
+  if ($('fbMode').value === 'off' || ($('videoView').hidden && !RL.recording)) return;
+  paintFrame();
+  if (RL.playing || RL.recording) RL.raf = requestAnimationFrame(fbLoop);
+}
+function ensureLoop() { if (!RL.raf && $('fbMode').value !== 'off') RL.raf = requestAnimationFrame(fbLoop); }
+$('fbMode').onchange = () => { pctx.clearRect(0, 0, pc.width, pc.height); if (RL.cur >= 0) { paintFrame(); ensureLoop(); } };
 function drawReel(i) {
   const f = RL.frames[i]; if (!f) return;
-  const [ow, oh] = outDims(); if (rc.width !== ow || rc.height !== oh) { rc.width = ow; rc.height = oh; }
-  const b = f.bmp, s = Math.max(ow / b.width, oh / b.height), sw = ow / s, sh = oh / s;
-  rctx.fillStyle = '#000'; rctx.fillRect(0, 0, ow, oh);
-  rctx.drawImage(b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh, 0, 0, ow, oh);
+  if (Math.random() < .3) RL.dir = -RL.dir;   // spin and smear switch direction now and then
+  RL.cur = i;
+  if ($('fbMode').value === 'off' || !(RL.playing || RL.recording)) paintFrame();
+  ensureLoop();
   const prev = document.querySelector('.fr.now'); if (prev) prev.classList.remove('now');
   RL.cur = i; const el = $('film').children[i]; if (el && el.classList) el.classList.add('now');
   $('frameNo').textContent = 'frame ' + (i + 1) + ' / ' + RL.frames.length;
@@ -1296,9 +1354,9 @@ function tick() {
 function startReel() { if (RL.playing) tick(); else if (RL.cur < 0 && RL.frames.length) drawReel(0); }
 $('playBtn').onclick = () => {
   RL.playing = !RL.playing; $('playBtn').textContent = RL.playing ? 'Pause' : 'Play';
-  if (RL.playing) tick(); else clearTimeout(RL.timer);
+  if (RL.playing) tick(); else { clearTimeout(RL.timer); cancelAnimationFrame(RL.raf); RL.raf = 0; }
 };
-$('vfmt').onchange = () => { if (RL.cur >= 0) drawReel(RL.cur); else clearReel(); };
+$('vfmt').onchange = () => { if (RL.cur >= 0) paintFrame(); else clearReel(); };
 $('batchBtn').onclick = () => $('batchIn').click();
 $('batchIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addFiles(fs); };
 $('addEditorBtn').onclick = addEditorPicture;
@@ -1328,7 +1386,7 @@ async function recordVideo() {
     const el = (performance.now() - t0) / 1000;
     bar.style.width = Math.min(100, el / secs * 100) + '%';
     $('recStatus').textContent = 'Recording ' + Math.min(secs, Math.floor(el)) + ' / ' + secs + ' s';
-    if (RL.cur >= 0) { const f = RL.frames[RL.cur]; if (f) { const b = f.bmp, ow = rc.width, oh = rc.height, s = Math.max(ow / b.width, oh / b.height), sw = ow / s, sh = oh / s; rctx.drawImage(b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh, 0, 0, ow, oh); } }
+    if (RL.cur >= 0 && $('fbMode').value === 'off') paintFrame(); else ensureLoop();
     raf = requestAnimationFrame(keep);
   };
   const done = new Promise(r => { rec.onstop = r; });
