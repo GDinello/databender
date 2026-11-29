@@ -1487,7 +1487,7 @@ async function receiveHandoff() {
   const u8 = h.bytes instanceof Uint8Array ? h.bytes : new Uint8Array(h.bytes), mime = sniff(u8);
   HIST.past.length = 0; HIST.future.length = 0; S.sourceFile = new Blob([u8]);
   loadBytes(u8, h.name || 'from sonify', mime || 'image/bmp');
-  toast(mime ? 'Opened the sound from Sonify as a picture.' : 'Sonify sent a file that isn’t a picture, so it can’t be drawn. Send a picture from Databender first, then send it back.');
+  toast(mime ? (h.note || 'Opened the sound from Sonify as a picture.') : 'Sonify sent a file that isn’t a picture, so it can’t be drawn. Send a picture from Databender first, then send it back.');
   return true;
 }
 
