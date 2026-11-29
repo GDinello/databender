@@ -126,6 +126,29 @@ textarea::selection{background:var(--sel)}
 .opts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--muted)}
 .opts select,.opts input[type=number]{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 6px}
 .opts input[type=number]{width:62px}
+.vwork{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.vwork{grid-template-columns:minmax(0,1fr)}.vview{order:-1;position:static!important}}
+.vcol{display:flex;flex-direction:column;gap:12px;min-width:0}
+.vpanel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.vpanel h2{margin:0;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+.vpanel h2 .step{font-family:var(--f-mono);font-size:12px;color:var(--mag)}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.row label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
+.row select,.row input[type=number]{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 6px}
+.row input[type=number]{width:64px}
+.row input[type=range]{width:110px;accent-color:var(--mag)}
+.film{display:flex;flex-wrap:wrap;gap:6px;overflow-y:auto;max-height:232px;padding:2px;min-height:72px;align-items:flex-start}
+.fr{position:relative;flex:none;border:2px solid transparent;border-radius:6px;padding:0;background:none;cursor:pointer;line-height:0}
+.fr canvas{height:64px;width:auto;border-radius:4px;display:block}
+.fr.sel{border-color:var(--mag)}
+.fr.now canvas{outline:2px solid var(--cyan);outline-offset:-2px}
+.fr .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:12px;line-height:20px;cursor:pointer;padding:0}
+.empty{color:var(--muted);font-size:13px;margin:0;line-height:1.4}
+.vview{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:10px;min-width:0}
+.vview .stage{min-height:240px}
+#reelCanvas{display:block;max-width:100%;max-height:70vh;width:auto;height:auto}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--mag)}
 .drop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent);
   border:3px dashed var(--mag);font-family:var(--f-display);font-size:28px;color:var(--mag)}
 .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
@@ -153,6 +176,7 @@ textarea::selection{background:var(--sel)}
     <button class="btn primary" id="openBtn">Open image…</button>
     <button class="btn" id="sampleBtn">Sample</button>
     <button class="btn" id="saveBtn">Save glitched file</button>
+    <button class="btn hot" id="videoBtn">Video generation</button>
   </div>
 </header>
 
@@ -232,6 +256,72 @@ textarea::selection{background:var(--sel)}
     <p class="hint"><strong>Drag across the picture</strong> to select the bytes that draw that area, then cut, shuffle or duplicate them. It works the other way too: select text and the pink area shows which part of the picture it draws. JPEGs are stored in 8–16&nbsp;px blocks, left to right and top to bottom, so a selection runs like a paragraph of text. <span class="mode" id="mapMode"></span></p>
   </aside>
 </div>
+
+<main class="vwork" id="videoView" hidden aria-label="Video generation">
+  <section class="vcol">
+    <div class="vpanel">
+      <h2><span class="step">1</span> Frames</h2>
+      <div class="row">
+        <input type="file" id="batchIn" accept="image/*" multiple hidden>
+        <button class="btn primary" id="batchBtn">Upload images…</button>
+        <button class="btn" id="addEditorBtn">Add editor picture</button>
+        <button class="btn" id="clearFrames">Clear all</button>
+      </div>
+      <div class="film" id="film" aria-label="Frames"></div>
+      <p class="hint">Upload several pictures at once, or drop them anywhere on this page. Tap a frame to pick it as the source for permutations. × removes a frame.</p>
+    </div>
+    <div class="vpanel">
+      <h2><span class="step">2</span> Permutations</h2>
+      <p class="empty" id="permSrc">Source: the picture in the editor</p>
+      <div class="row">
+        <label>how many <input type="number" id="permN" min="1" max="40" value="12"></label>
+        <label>style <select id="permStyle">
+          <option value="storm" selected>Colour storm</option>
+          <option value="mix">Mix of everything</option>
+          <option value="tear">Tears and streaks</option>
+          <option value="burn">Burn and blow out</option>
+          <option value="bands">Colour bands only</option>
+        </select></label>
+        <label>strength <input type="range" id="permI" min="1" max="5" value="3"></label>
+      </div>
+      <div class="row"><button class="btn primary" id="permBtn">Generate permutations</button><span class="mode" id="permProg"></span></div>
+    </div>
+    <div class="vpanel">
+      <h2><span class="step">3</span> Video</h2>
+      <div class="row">
+        <label>rhythm <select id="rhythm">
+          <option value="jitter" selected>Jittery bursts</option>
+          <option value="steady">Steady shuffle</option>
+          <option value="order">In order</option>
+        </select></label>
+        <label>speed <input type="range" id="speed" min="1" max="10" value="5"></label>
+      </div>
+      <div class="row">
+        <label>format <select id="vfmt">
+          <option value="orig">Same as pictures</option>
+          <option value="sq">Square 1:1</option>
+          <option value="45">Portrait 4:5</option>
+          <option value="916" selected>Story 9:16</option>
+        </select></label>
+        <label>length <select id="vlen"><option>5</option><option selected>10</option><option>15</option><option>30</option></select> s</label>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="recBtn">Record video</button>
+        <button class="btn hot" id="saveVid" hidden>Save video</button>
+        <span class="mode" id="recStatus"></span>
+      </div>
+      <div class="prog" id="recProg" hidden><i></i></div>
+      <p class="hint">Recording plays the reel in real time, so a 10&nbsp;s video takes 10&nbsp;s. Pictures are cropped from the centre to fit the format.</p>
+    </div>
+  </section>
+  <aside class="vview" aria-label="Reel preview">
+    <div class="stage"><canvas id="reelCanvas" width="720" height="1280"></canvas></div>
+    <div class="statusrow">
+      <span class="mode" id="frameNo">no frames yet</span>
+      <button class="btn" id="playBtn">Pause</button>
+    </div>
+  </aside>
+</main>
 
 <div class="drop" id="drop" hidden>drop image</div>
 <div class="toast" id="toast" hidden></div>
@@ -983,10 +1073,12 @@ window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth =
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  if (!$('videoView').hidden) { addFiles([...e.dataTransfer.files]); return; }
   const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')) || e.dataTransfer.files[0]; if (f) openFile(f);
 });
 document.addEventListener('paste', e => {
   if (e.target === bodyText || e.target === hdrText || e.target.tagName === 'INPUT') return;
+  if (!$('videoView').hidden) { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } return; }
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); openFile(f); }
 });
 
@@ -1036,6 +1128,242 @@ $('saveBtn').onclick = async () => {
   setTimeout(burst, 1800);
   logo.addEventListener('pointerenter', () => { const a = word.split(''); a[rnd(a.length)] = T[0x80 + rnd(0x80)]; set(a.join('')); setTimeout(() => set(word), 140); });
 })();
+
+/* ================= video generation ================= */
+function saveBlob(blob, fname) {
+  if (downloads) return downloads.save({ filename: fname, data: blob }).then(() => toast('Saved ' + fname), err => {
+    const code = err?.code; if (code === 'declined') return;
+    toast(code === 'rate_limited' ? 'A save is already waiting for you. Try again in a moment.' : 'Couldn’t save the file here.');
+  });
+  if (!window.claude) {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 8000); toast('Saved ' + fname); return Promise.resolve();
+  }
+  toast('Saving isn’t available here.'); return Promise.resolve();
+}
+const RL = { frames: [], sel: -1, playing: true, timer: 0, cur: -1, burst: 0, recording: false, video: null, autoFilled: false, busy: false };
+const rc = $('reelCanvas'), rctx = rc.getContext('2d');
+const MAXF = 60;
+const STYLES = {
+  storm(J, I) { OPS.bands(J, null, I); if (Math.random() < .7) OPS.bands(J, null, I); if (Math.random() < .35) OPS.crunch(J, null, I); if (Math.random() < .35) OPS.slide(J, null, I); if (Math.random() < .25) (Math.random() < .5 ? OPS.blow : OPS.burn)(J, null, I); },
+  mix(J, I) { OPS.surprise(J, null, I); },
+  tear(J, I) { OPS.slide(J, null, I); OPS.slide(J, null, I); if (Math.random() < .6) OPS.drag(J, null, I); if (Math.random() < .5) OPS.bands(J, null, I); },
+  burn(J, I) { (Math.random() < .5 ? OPS.burn : OPS.blow)(J, null, I); if (Math.random() < .7) OPS.bands(J, null, I); },
+  bands(J, I) { OPS.bands(J, null, I); if (Math.random() < .5) OPS.bands(J, null, I); },
+};
+async function toBitmap(src) { // downscale big photos so memory stays sane
+  const b0 = await createImageBitmap(src);
+  const k = Math.min(1, 1280 / Math.max(b0.width, b0.height));
+  if (k === 1) return b0;
+  const c = document.createElement('canvas'); c.width = Math.round(b0.width * k); c.height = Math.round(b0.height * k);
+  c.getContext('2d').drawImage(b0, 0, 0, c.width, c.height); b0.close && b0.close();
+  return createImageBitmap(c);
+}
+async function canvasJpeg(img) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, c = document.createElement('canvas');
+  c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0);
+  const q = Math.min(100, Math.max(5, +$('optQ').value || 80)) / 100;
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+function addFrame(f) {
+  if (RL.frames.length >= MAXF) { toast('That’s the maximum of ' + MAXF + ' frames. Remove some to add more.'); return false; }
+  const t = document.createElement('canvas'), th = 64;
+  t.height = th * 2; t.width = Math.max(2, Math.round(f.bmp.width / f.bmp.height * th * 2));
+  t.getContext('2d').drawImage(f.bmp, 0, 0, t.width, t.height);
+  f.thumb = t; RL.frames.push(f); return true;
+}
+function renderFilm() {
+  const film = $('film'); film.textContent = '';
+  if (!RL.frames.length) {
+    const p = document.createElement('p'); p.className = 'empty';
+    p.textContent = 'No frames yet. Upload pictures, add the one in the editor, or generate permutations.';
+    film.appendChild(p);
+  }
+  RL.frames.forEach((f, i) => {
+    const b = document.createElement('div'); b.className = 'fr' + (i === RL.sel ? ' sel' : '') + (i === RL.cur ? ' now' : '');
+    b.setAttribute('role', 'button'); b.tabIndex = 0; b.title = f.label;
+    b.setAttribute('aria-label', 'Frame ' + (i + 1) + ': ' + f.label + (i === RL.sel ? ' (permutation source)' : ''));
+    b.appendChild(f.thumb);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove frame ' + (i + 1));
+    x.onclick = e => { e.stopPropagation(); removeFrame(i); };
+    b.appendChild(x);
+    const pick = () => { RL.sel = RL.sel === i ? -1 : i; updateSrc(); renderFilm(); drawReel(i); };
+    b.onclick = pick; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    film.appendChild(b);
+  });
+  $('frameNo').textContent = RL.frames.length ? (RL.cur >= 0 ? 'frame ' + (RL.cur + 1) + ' / ' : '') + RL.frames.length + ' frames' : 'no frames yet';
+}
+function removeFrame(i) {
+  const [f] = RL.frames.splice(i, 1); try { f.bmp.close(); } catch (e) {}
+  if (RL.sel === i) RL.sel = -1; else if (RL.sel > i) RL.sel--;
+  if (RL.cur >= RL.frames.length) RL.cur = -1;
+  updateSrc(); renderFilm(); if (!RL.frames.length) clearReel();
+}
+function updateSrc() {
+  $('permSrc').textContent = RL.sel >= 0 ? 'Source: frame ' + (RL.sel + 1) + ' (' + RL.frames[RL.sel].label + '). Tap it again to go back to the editor picture.' : 'Source: the picture in the editor. Tap a frame to use that one instead.';
+}
+async function addFiles(files) {
+  const imgs = files.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|heic|avif)$/i.test(f.name));
+  let ok = 0, bad = 0;
+  for (const file of imgs) {
+    try { const bmp = await toBitmap(file); if (!addFrame({ bmp, file, label: file.name })) break; ok++; } catch (e) { bad++; }
+    if (ok % 4 === 0) renderFilm();
+  }
+  renderFilm(); startReel();
+  toast('Added ' + ok + ' picture' + (ok === 1 ? '' : 's') + (bad ? '. ' + bad + ' couldn’t be read by this browser.' : '.'));
+}
+async function addEditorPicture() {
+  if (!liveImg.naturalWidth) { toast('The editor has no picture yet.'); return; }
+  const bytes = S.lastGood ? currentBytes() : null;
+  const bmp = await createImageBitmap(liveImg);
+  if (addFrame({ bmp, jpeg: bytes && jpegDecode(bytes) ? bytes : null, img: liveImg.src, label: S.name + ' (editor)' })) { renderFilm(); startReel(); }
+}
+async function sourceJpeg() {
+  if (RL.sel < 0) {
+    const b = currentBytes(); if (jpegDecode(b)) return b;
+    if (!liveImg.naturalWidth) return null; return canvasJpeg(liveImg);
+  }
+  const f = RL.frames[RL.sel];
+  if (f.jpeg && jpegDecode(f.jpeg)) return f.jpeg;
+  f.jpeg = f.file ? await reencode(f.file).catch(() => null) : null;
+  if (!f.jpeg || !jpegDecode(f.jpeg)) f.jpeg = await canvasJpeg(f.bmp);
+  return f.jpeg;
+}
+async function generatePerms(nOverride) {
+  if (RL.busy || RL.recording) return; RL.busy = true; $('permBtn').disabled = true;
+  try {
+    const n = Math.max(1, Math.min(40, nOverride || +$('permN').value || 12)), I = +$('permI').value, style = $('permStyle').value;
+    const src = await sourceJpeg(); const J = src && jpegDecode(src);
+    if (!J) { toast('Couldn’t read that picture as a JPEG.'); return; }
+    const base = RL.sel >= 0 ? RL.frames[RL.sel].label.replace(/ \(editor\)$/, '') : S.name;
+    for (let k = 0; k < n; k++) {
+      const J2 = Object.assign({}, J, { coef: J.coef.slice() });
+      STYLES[style](J2, I);
+      const scan = jpegEncode(J2), bytes = new Uint8Array(J.start + scan.length);
+      bytes.set(src.subarray(0, J.start)); bytes.set(scan, J.start);
+      let bmp; try { bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })); } catch (e) { continue; }
+      if (!addFrame({ bmp, jpeg: bytes, label: base + ' #' + (k + 1) })) break;
+      $('permProg').textContent = 'made ' + (k + 1) + ' of ' + n;
+      if (k % 3 === 2) renderFilm();
+      await new Promise(r => setTimeout(r, 0));
+    }
+    $('permProg').textContent = ''; renderFilm(); startReel();
+  } finally { RL.busy = false; $('permBtn').disabled = false; }
+}
+function outDims() {
+  const f = RL.frames[0], fmt = $('vfmt').value, even = v => Math.max(2, Math.round(v / 2) * 2);
+  if (fmt === 'sq') return [1080, 1080];
+  if (fmt === '45') return [864, 1080];
+  if (fmt === '916') return [720, 1280];
+  if (!f) return [800, 600];
+  const k = Math.min(1, 1280 / Math.max(f.bmp.width, f.bmp.height));
+  return [even(f.bmp.width * k), even(f.bmp.height * k)];
+}
+function clearReel() {
+  const [w, h] = outDims(); rc.width = w; rc.height = h;
+  rctx.fillStyle = '#111'; rctx.fillRect(0, 0, w, h);
+}
+function drawReel(i) {
+  const f = RL.frames[i]; if (!f) return;
+  const [ow, oh] = outDims(); if (rc.width !== ow || rc.height !== oh) { rc.width = ow; rc.height = oh; }
+  const b = f.bmp, s = Math.max(ow / b.width, oh / b.height), sw = ow / s, sh = oh / s;
+  rctx.fillStyle = '#000'; rctx.fillRect(0, 0, ow, oh);
+  rctx.drawImage(b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh, 0, 0, ow, oh);
+  const prev = document.querySelector('.fr.now'); if (prev) prev.classList.remove('now');
+  RL.cur = i; const el = $('film').children[i]; if (el && el.classList) el.classList.add('now');
+  $('frameNo').textContent = 'frame ' + (i + 1) + ' / ' + RL.frames.length;
+}
+function nextIndex() {
+  const n = RL.frames.length; if (n < 2) return 0;
+  if ($('rhythm').value === 'order') return (RL.cur + 1) % n;
+  let i; do { i = rnd(n); } while (i === RL.cur); return i;
+}
+function nextDelay() {
+  const sp = +$('speed').value, r = $('rhythm').value;
+  if (r !== 'jitter') return 1000 / (sp * 1.6);
+  if (RL.burst > 0) { RL.burst--; return 17 + rnd(60); }
+  if (Math.random() < .3) { RL.burst = 1 + rnd(4); return 17 + rnd(60); }
+  return (90 + rnd(560)) * 5 / sp;
+}
+function tick() {
+  clearTimeout(RL.timer);
+  if (!RL.frames.length || $('videoView').hidden && !RL.recording) return;
+  drawReel(nextIndex());
+  if (RL.playing || RL.recording) RL.timer = setTimeout(tick, nextDelay());
+}
+function startReel() { if (RL.playing) tick(); else if (RL.cur < 0 && RL.frames.length) drawReel(0); }
+$('playBtn').onclick = () => {
+  RL.playing = !RL.playing; $('playBtn').textContent = RL.playing ? 'Pause' : 'Play';
+  if (RL.playing) tick(); else clearTimeout(RL.timer);
+};
+$('vfmt').onchange = () => { if (RL.cur >= 0) drawReel(RL.cur); else clearReel(); };
+$('batchBtn').onclick = () => $('batchIn').click();
+$('batchIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) addFiles(fs); };
+$('addEditorBtn').onclick = addEditorPicture;
+$('clearFrames').onclick = () => {
+  if (!RL.frames.length) return;
+  RL.frames.forEach(f => { try { f.bmp.close(); } catch (e) {} });
+  RL.frames = []; RL.sel = -1; RL.cur = -1; clearTimeout(RL.timer); updateSrc(); renderFilm(); clearReel();
+};
+$('permBtn').onclick = () => generatePerms();
+
+async function recordVideo() {
+  if (RL.recording) return;
+  if (RL.frames.length < 2) { toast('Add at least two frames first.'); return; }
+  const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = window.MediaRecorder && types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  if (!mime || !rc.captureStream) { toast('This browser can’t record video. Try Chrome, Edge, Firefox or Safari 15+.'); return; }
+  const secs = +$('vlen').value, ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+  if (RL.cur < 0) drawReel(0);
+  const stream = rc.captureStream(30), chunks = [];
+  let rec; try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 }); } catch (e) { toast('Recording couldn’t start here.'); return; }
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  RL.recording = true; RL.video = null; $('saveVid').hidden = true;
+  ['recBtn', 'vfmt', 'vlen', 'permBtn', 'clearFrames'].forEach(id => $(id).disabled = true);
+  $('recProg').hidden = false; const bar = $('recProg').firstElementChild;
+  const t0 = performance.now();
+  let raf = 0; const keep = () => { // repaint every frame so the stream never stalls
+    const el = (performance.now() - t0) / 1000;
+    bar.style.width = Math.min(100, el / secs * 100) + '%';
+    $('recStatus').textContent = 'Recording ' + Math.min(secs, Math.floor(el)) + ' / ' + secs + ' s';
+    if (RL.cur >= 0) { const f = RL.frames[RL.cur]; if (f) { const b = f.bmp, ow = rc.width, oh = rc.height, s = Math.max(ow / b.width, oh / b.height), sw = ow / s, sh = oh / s; rctx.drawImage(b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh, 0, 0, ow, oh); } }
+    raf = requestAnimationFrame(keep);
+  };
+  const done = new Promise(r => { rec.onstop = r; });
+  rec.start(250); tick(); keep();
+  await new Promise(r => setTimeout(r, secs * 1000));
+  rec.stop(); await done; cancelAnimationFrame(raf);
+  stream.getTracks().forEach(t => t.stop());
+  RL.recording = false; if (!RL.playing) clearTimeout(RL.timer);
+  ['recBtn', 'vfmt', 'vlen', 'permBtn', 'clearFrames'].forEach(id => $(id).disabled = false);
+  $('recProg').hidden = true; bar.style.width = '0';
+  RL.video = { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext };
+  $('recStatus').textContent = 'Ready: ' + fmtBytes(RL.video.blob.size) + ' ' + ext.toUpperCase();
+  const sv = $('saveVid'); sv.hidden = false; sv.textContent = 'Save video (' + ext.toUpperCase() + ')';
+}
+$('recBtn').onclick = recordVideo;
+$('saveVid').onclick = () => { if (RL.video) saveBlob(RL.video.blob, 'databender-' + S.name.replace(/[^\w-]+/g, '') + '-reel.' + RL.video.ext); };
+
+function route() {
+  const v = location.hash === '#video';
+  $('videoView').hidden = !v; document.querySelector('.work').hidden = v;
+  $('videoBtn').textContent = v ? 'Back to editor' : 'Video generation';
+  if (v) {
+    updateSrc(); renderFilm();
+    if (!RL.frames.length && !RL.autoFilled && liveImg.naturalWidth) { RL.autoFilled = true; generatePerms(10); }
+    else startReel();
+  } else clearTimeout(RL.timer);
+}
+$('videoBtn').onclick = () => {
+  if (location.hash === '#video') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } route(); }
+  else location.hash = 'video';
+};
+window.addEventListener('hashchange', route);
+clearReel(); renderFilm();
+if (location.hash === '#video') { const wait = () => liveImg.naturalWidth ? route() : setTimeout(wait, 200); wait(); }
+
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {
   document.body.classList.add('coarse');
