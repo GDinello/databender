@@ -142,6 +142,8 @@ textarea::selection{background:var(--sel)}
 .fr canvas{height:64px;width:auto;border-radius:4px;display:block}
 .fr.sel{border-color:var(--mag)}
 .fr.now canvas{outline:2px solid var(--cyan);outline-offset:-2px}
+.fr.src canvas{opacity:.45}
+.fr .badge{position:absolute;left:4px;bottom:4px;font:10px/1.5 var(--f-mono);background:rgba(0,0,0,.72);color:#fff;padding:0 4px;border-radius:3px}
 .fr .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:12px;line-height:20px;cursor:pointer;padding:0}
 .empty{color:var(--muted);font-size:13px;margin:0;line-height:1.4}
 .vview{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -285,13 +287,14 @@ textarea::selection{background:var(--sel)}
         <label>strength <input type="range" id="permI" min="1" max="5" value="3"></label>
       </div>
       <div class="row"><button class="btn primary" id="permBtn">Generate permutations</button><span class="mode" id="permProg"></span></div>
+      <label class="opts"><input type="checkbox" id="skipSrc" checked> Leave source pictures out of the shuffle</label>
     </div>
     <div class="vpanel">
       <h2><span class="step">3</span> Video</h2>
       <div class="row">
         <label>rhythm <select id="rhythm">
-          <option value="jitter" selected>Jittery bursts</option>
-          <option value="steady">Steady shuffle</option>
+          <option value="steady" selected>Steady shuffle</option>
+          <option value="jitter">Jittery bursts</option>
           <option value="order">In order</option>
         </select></label>
         <label>speed <input type="range" id="speed" min="1" max="10" value="5"></label>
@@ -309,11 +312,9 @@ textarea::selection{background:var(--sel)}
         <label>feedback <select id="fbMode">
           <option value="off" selected>Off</option>
           <option value="echo">Echo trails</option>
-          <option value="tunnel">Zoom tunnel</option>
-          <option value="spin">Spin tunnel</option>
-          <option value="smear">Side smear</option>
-          <option value="diff">Psychedelic</option>
           <option value="glow">Glow</option>
+          <option value="light">Light trails</option>
+          <option value="dark">Shadow trails</option>
         </select></label>
         <label>amount <input type="range" id="fbAmt" min="30" max="95" value="78"></label>
         <label id="fbHueWrap"><input type="checkbox" id="fbHue"> colour drift</label>
@@ -1195,10 +1196,12 @@ function renderFilm() {
     film.appendChild(p);
   }
   RL.frames.forEach((f, i) => {
-    const b = document.createElement('div'); b.className = 'fr' + (i === RL.sel ? ' sel' : '') + (i === RL.cur ? ' now' : '');
+    const out = f.source && $('skipSrc').checked;
+    const b = document.createElement('div'); b.className = 'fr' + (i === RL.sel ? ' sel' : '') + (i === RL.cur ? ' now' : '') + (out ? ' src' : '');
     b.setAttribute('role', 'button'); b.tabIndex = 0; b.title = f.label;
     b.setAttribute('aria-label', 'Frame ' + (i + 1) + ': ' + f.label + (i === RL.sel ? ' (permutation source)' : ''));
     b.appendChild(f.thumb);
+    if (out) { const t = document.createElement('span'); t.className = 'badge'; t.textContent = 'source'; b.appendChild(t); }
     const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove frame ' + (i + 1));
     x.onclick = e => { e.stopPropagation(); removeFrame(i); };
     b.appendChild(x);
@@ -1251,6 +1254,7 @@ async function generatePerms(nOverride) {
     const src = await sourceJpeg(); const J = src && jpegDecode(src);
     if (!J) { toast('Couldn’t read that picture as a JPEG.'); return; }
     const base = RL.sel >= 0 ? RL.frames[RL.sel].label.replace(/ \(editor\)$/, '') : S.name;
+    if (RL.sel >= 0) RL.frames[RL.sel].source = true;
     for (let k = 0; k < n; k++) {
       const J2 = Object.assign({}, J, { coef: J.coef.slice() });
       STYLES[style](J2, I);
@@ -1282,11 +1286,9 @@ function clearReel() {
 const pc = document.createElement('canvas'), pctx = pc.getContext('2d');
 const FB = {
   echo:   { s: 1.0,   rot: 0,   dx: 0,     op: 'source-over' },
-  tunnel: { s: 1.035, rot: 0,   dx: 0,     op: 'source-over' },
-  spin:   { s: 1.025, rot: 1.6, dx: 0,     op: 'source-over' },
-  smear:  { s: 1.0,   rot: 0,   dx: 0.022, op: 'lighten' },
-  diff:   { s: 1.012, rot: 0.4, dx: 0,     op: 'difference' },
   glow:   { s: 1.018, rot: 0,   dx: 0,     op: 'screen', k: 0.8 },
+  light:  { s: 1.0,   rot: 0,   dx: 0,     op: 'lighten' },
+  dark:   { s: 1.0,   rot: 0,   dx: 0,     op: 'darken' },
 };
 const canFilter = (() => { try { const t = document.createElement('canvas').getContext('2d'); t.filter = 'hue-rotate(10deg)'; return t.filter === 'hue-rotate(10deg)'; } catch (e) { return false; } })();
 if (!canFilter) $('fbHueWrap').hidden = true;
@@ -1325,7 +1327,6 @@ function ensureLoop() { if (!RL.raf && $('fbMode').value !== 'off') RL.raf = req
 $('fbMode').onchange = () => { pctx.clearRect(0, 0, pc.width, pc.height); if (RL.cur >= 0) { paintFrame(); ensureLoop(); } };
 function drawReel(i) {
   const f = RL.frames[i]; if (!f) return;
-  if (Math.random() < .3) RL.dir = -RL.dir;   // spin and smear switch direction now and then
   RL.cur = i;
   if ($('fbMode').value === 'off' || !(RL.playing || RL.recording)) paintFrame();
   ensureLoop();
@@ -1335,8 +1336,11 @@ function drawReel(i) {
 }
 function nextIndex() {
   const n = RL.frames.length; if (n < 2) return 0;
-  if ($('rhythm').value === 'order') return (RL.cur + 1) % n;
-  let i; do { i = rnd(n); } while (i === RL.cur); return i;
+  let pool = [];
+  if ($('skipSrc').checked) RL.frames.forEach((f, i) => { if (!f.source) pool.push(i); });
+  if (pool.length < 2) pool = RL.frames.map((f, i) => i);
+  if ($('rhythm').value === 'order') return pool.find(i => i > RL.cur) ?? pool[0];
+  let i; do { i = pool[rnd(pool.length)]; } while (i === RL.cur); return i;
 }
 function nextDelay() {
   const sp = +$('speed').value, r = $('rhythm').value;
@@ -1366,6 +1370,7 @@ $('clearFrames').onclick = () => {
   RL.frames = []; RL.sel = -1; RL.cur = -1; clearTimeout(RL.timer); updateSrc(); renderFilm(); clearReel();
 };
 $('permBtn').onclick = () => generatePerms();
+$('skipSrc').onchange = renderFilm;
 
 async function recordVideo() {
   if (RL.recording) return;

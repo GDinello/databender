@@ -15,7 +15,7 @@ Everything runs in your browser. Images are never uploaded anywhere.
   - **Flip hue** swaps colours for their opposites.
   - **Surprise me** applies several at once.
 - **Header lock.** The first bytes of the file stay locked so the picture keeps loading. You can unlock them.
-- **Video generation.** Upload a batch of pictures and/or generate glitched permutations of any of them. Play them as a flickering reel (jittery bursts, steady shuffle or in order) add video feedback (echo trails, zoom or spin tunnels, side smear, psychedelic, glow), and record it as a video in square, 4:5 or 9:16 format.
+- **Video generation.** Upload a batch of pictures and/or generate glitched permutations of any of them. Play them as a flickering reel (steady shuffle, jittery bursts or in order) add video feedback (echo, glow, light or shadow trails), and record it as a video in square, 4:5 or 9:16 format.
 - **Bake.** Saves the glitched look as a clean JPEG, so new edits stack on top.
 
 ## Running it
