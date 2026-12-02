@@ -165,6 +165,15 @@ textarea::selection{background:var(--sel)}
 .lab-head label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-left:auto}
 .lab-head input{width:110px;accent-color:var(--mag)}
 .lab-btns{display:flex;flex-wrap:wrap;gap:6px}
+details.fold{display:block}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;border-radius:4px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"▸";color:var(--muted);font-size:12px;width:10px;flex:none}
+details.fold[open]>summary::before{content:"▾"}
+details.fold>summary:hover strong,details.fold>summary:hover h2{color:var(--mag)}
+details.fold>summary h2{flex:1 1 auto}
+.pbody{display:flex;flex-direction:column;gap:10px;margin-top:10px;min-width:0}
+.lab .pbody{gap:8px}
 .btn.hot{border-color:var(--mag);color:var(--mag)}
 .mode{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
 .sendgrp{display:inline-flex;gap:6px;align-items:center}
@@ -249,8 +258,10 @@ textarea::selection{background:var(--sel)}
         <button class="btn" id="resetBtn">Reset</button>
       </div>
     </div>
-    <div class="lab" role="toolbar" aria-label="Glitch lab">
-      <div class="lab-head"><strong>Glitch lab</strong><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
+    <details class="lab fold" id="pLab" open>
+      <summary><strong>Glitch lab</strong></summary>
+      <div class="pbody" role="toolbar" aria-label="Glitch lab">
+      <div class="lab-head"><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
       <div class="lab-btns">
         <button class="btn hot" data-op="bands" title="Shifts the average colour from a few points onward, so tinted bands stack down the picture">Colour bands</button>
         <button class="btn hot" data-op="burn" title="Drops the brightness so far that shadows (eyes, hair, clothes) clip to black and turn burnt red, keeping only the highlights">Burn</button>
@@ -274,15 +285,17 @@ textarea::selection{background:var(--sel)}
         <label><input type="checkbox" id="reroll"> start from the original each time</label>
       </div>
       <p class="hint">Each button works on your selection if you have one (drag on the picture), otherwise on random spots. Undo takes back one press at a time.</p>
-    </div>
+      </div>
+    </details>
     <p class="hint"><strong>Drag across the picture</strong> to select the bytes that draw that area, then cut, shuffle or duplicate them. It works the other way too: select text and the pink area shows which part of the picture it draws. JPEGs are stored in 8–16&nbsp;px blocks, left to right and top to bottom, so a selection runs like a paragraph of text. <span class="mode" id="mapMode"></span></p>
   </aside>
 </div>
 
 <main class="vwork" id="videoView" hidden aria-label="Video generation">
   <section class="vcol">
-    <div class="vpanel">
-      <h2><span class="step">1</span> Frames</h2>
+    <details class="vpanel fold" id="pV1" open>
+      <summary><h2><span class="step">1</span> Frames</h2></summary>
+      <div class="pbody">
       <div class="row">
         <input type="file" id="batchIn" accept="image/*" multiple hidden>
         <button class="btn primary" id="batchBtn">Upload images…</button>
@@ -291,9 +304,11 @@ textarea::selection{background:var(--sel)}
       </div>
       <div class="film" id="film" aria-label="Frames"></div>
       <p class="hint">Upload several pictures at once, or drop them anywhere on this page. Tap a frame to pick it as the source for permutations. × removes a frame.</p>
-    </div>
-    <div class="vpanel">
-      <h2><span class="step">2</span> Permutations</h2>
+      </div>
+    </details>
+    <details class="vpanel fold" id="pV2" open>
+      <summary><h2><span class="step">2</span> Permutations</h2></summary>
+      <div class="pbody">
       <p class="empty" id="permSrc">Source: the picture in the editor</p>
       <div class="row">
         <label>how many <input type="number" id="permN" min="1" max="40" value="12"></label>
@@ -308,9 +323,11 @@ textarea::selection{background:var(--sel)}
       </div>
       <div class="row"><button class="btn primary" id="permBtn">Generate permutations</button><span class="mode" id="permProg"></span></div>
       <label class="opts"><input type="checkbox" id="skipSrc" checked> Leave source pictures out of the shuffle</label>
-    </div>
-    <div class="vpanel">
-      <h2><span class="step">3</span> Video</h2>
+      </div>
+    </details>
+    <details class="vpanel fold" id="pV3" open>
+      <summary><h2><span class="step">3</span> Video</h2></summary>
+      <div class="pbody">
       <div class="row">
         <label>rhythm <select id="rhythm">
           <option value="steady" selected>Steady shuffle</option>
@@ -346,7 +363,8 @@ textarea::selection{background:var(--sel)}
       </div>
       <div class="prog" id="recProg" hidden><i></i></div>
       <p class="hint">Recording plays the reel in real time, so a 10&nbsp;s video takes 10&nbsp;s. Pictures are cropped from the centre to fit the format. Feedback feeds each picture back into the next one, like pointing a camera at its own screen.</p>
-    </div>
+      </div>
+    </details>
   </section>
   <aside class="vview" aria-label="Reel preview">
     <div class="stage"><canvas id="reelCanvas" width="720" height="1280"></canvas></div>
@@ -1493,6 +1511,11 @@ async function receiveHandoff() {
   toast(mime ? (h.note || 'Opened the sound from Sonify as a picture.') : 'Sonify sent a file that isn’t a picture, so it can’t be drawn. Send a picture from Databender first, then send it back.');
   return true;
 }
+
+document.querySelectorAll('details.fold').forEach(d => {
+  try { const v = localStorage.getItem('databender-open-' + d.id); if (v !== null) d.open = v === '1'; } catch (e) {}
+  d.addEventListener('toggle', () => { try { localStorage.setItem('databender-open-' + d.id, d.open ? '1' : '0'); } catch (e) {} });
+});
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {

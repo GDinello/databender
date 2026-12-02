@@ -15,6 +15,7 @@ Everything runs in your browser. Images are never uploaded anywhere.
   - **Flip hue** swaps colours for their opposites.
   - **Surprise me** applies several at once.
   - **Recipe + Generate** applies a chosen mix (colour storm, tears, burn and blow out…) to the picture, stacking on top of what's there (or re-rolling from the original if you tick that option).
+- **Collapsible panels.** The glitch lab and the three video-generation steps fold away with a click on their title, and stay folded next time.
 - **Header lock.** The first bytes of the file stay locked so the picture keeps loading. You can unlock them.
 - **Video generation.** Upload a batch of pictures and/or generate glitched permutations of any of them. Play them as a flickering reel (steady shuffle, jittery bursts or in order) add video feedback (echo, glow, light or shadow trails), and record it as a video in square, 4:5 or 9:16 format.
 - **Send to Sonify** (on the GitHub Pages site). Opens the picture in
