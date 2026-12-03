@@ -153,6 +153,12 @@ textarea::selection{background:var(--sel)}
 .prog i{display:block;height:100%;width:0;background:var(--mag)}
 .drop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent);
   border:3px dashed var(--mag);font-family:var(--f-display);font-size:28px;color:var(--mag)}
+.updbar{position:fixed;left:0;right:0;top:0;z-index:70;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;
+  background:var(--ink);color:var(--bg);font-size:13px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.updbar span{flex:1 1 220px;min-width:0}
+.updbar .btn{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 45%,transparent)}
+.updbar .btn.go{background:var(--mag);border-color:var(--mag);color:#fff}
 .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
   padding:8px 14px;border-radius:8px;font-size:13px;z-index:60;max-width:calc(100% - 32px)}
 #overlay{position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
@@ -1574,6 +1580,42 @@ document.querySelectorAll('details.fold').forEach(d => {
 
 // the logo's width is fixed once the font has loaded, so the glitching letters don't shove the rest of the header around
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { document.querySelectorAll('#logo').forEach(el => { el.style.minWidth = Math.ceil(el.getBoundingClientRect().width) + 'px'; }); });
+/* ---------- update check (self-hosted copies only) ----------
+   Compares this page's own scripts and styles with the copy online, so any new version is noticed
+   without version numbers. Home Screen apps on iPhone otherwise keep showing an old copy. */
+(() => {
+  if (window.claude || !/^https?:$/.test(location.protocol)) return;
+  const sig = doc => { let h = 2166136261; const t = [...doc.querySelectorAll('script:not([src]),style')].map(e => e.textContent).join('\u0000');
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ':' + t.length; };
+  const mine = sig(document);
+  // a reload from the bar adds ?v=…; tidy it away
+  if (/[?&]v=\d+/.test(location.search)) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
+  let last = 0, shown = false, dismissed = '';
+  async function check() {
+    if (shown || document.hidden || Date.now() - last < 60000) return;
+    last = Date.now();
+    try {
+      const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const theirs = sig(new DOMParser().parseFromString(await r.text(), 'text/html'));
+      if (theirs !== mine && theirs !== dismissed) show(theirs);
+    } catch (e) {}
+  }
+  function show(theirs) {
+    shown = true;
+    const bar = document.createElement('div'); bar.className = 'updbar'; bar.setAttribute('role', 'status');
+    const msg = document.createElement('span'); msg.textContent = 'A new version of Databender is available. Reloading clears the current picture, so save it first if you need it.';
+    const go = document.createElement('button'); go.className = 'btn go'; go.textContent = 'Reload';
+    go.onclick = () => { location.href = location.pathname + '?v=' + Date.now() + location.hash; };
+    const later = document.createElement('button'); later.className = 'btn'; later.textContent = 'Later';
+    later.onclick = () => { dismissed = theirs; shown = false; bar.remove(); };
+    bar.append(msg, go, later); document.body.appendChild(bar);
+  }
+  setTimeout(check, 2500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) check(); });
+  setInterval(check, 30 * 60 * 1000);
+})();
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {
   document.body.classList.add('coarse');

@@ -29,3 +29,5 @@ Everything runs in your browser. Images are never uploaded anywhere.
 ## Running it
 
 It's a single file, `index.html`, with no build step. Open it in a browser, or serve it from any static host.
+
+When it's served from a website, the page checks for a newer version when it opens and whenever you come back to it, and offers a **Reload** bar. That matters for Home Screen web apps on iPhone, which otherwise keep showing an old copy.
