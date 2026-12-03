@@ -14,6 +14,7 @@ Everything runs in your browser. Images are never uploaded anywhere.
   - **Pixelate** and **Crunch** strip or exaggerate detail.
   - **Flip hue** swaps colours for their opposites.
   - **Surprise me** applies several at once.
+  - **Black & white** drains the colour in six ways with an amount slider: grey, grey stripes, colour edges, photocopy, negative and 1-bit blocks. There's also a *Black and white* recipe and permutation style.
   - **Recipe + Generate** applies a chosen mix (colour storm, tears, burn and blow out…) to the picture, stacking on top of what's there (or re-rolling from the original if you tick that option).
 - **Collapsible panels.** The glitch lab and the three video-generation steps fold away with a click on their title, and stay folded next time.
 - **Header lock.** The first bytes of the file stay locked so the picture keeps loading. You can unlock them.

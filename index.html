@@ -281,10 +281,24 @@ details.fold>summary h2{flex:1 1 auto}
           <option value="tear">Tears and streaks</option>
           <option value="burn">Burn and blow out</option>
           <option value="bands">Colour bands only</option>
+          <option value="mono">Black and white</option>
         </select></label>
         <button class="btn primary" data-op="recipe">Generate</button>
         <label><input type="checkbox" id="reroll"> start from the original each time</label>
       </div>
+      <div class="row">
+        <label>black &amp; white <select id="bwMode">
+          <option value="grey" selected>Grey</option>
+          <option value="stripes">Grey stripes</option>
+          <option value="edges">Colour edges</option>
+          <option value="xerox">Photocopy</option>
+          <option value="negative">Negative</option>
+          <option value="onebit">1-bit blocks</option>
+        </select></label>
+        <label>amount <input type="range" id="bwAmt" min="10" max="100" value="100"></label>
+        <button class="btn" data-op="bw" id="bwBtn">Apply</button>
+      </div>
+      <p class="hint" id="bwHint"></p>
       <p class="hint">Each button works on your selection if you have one (drag on the picture), otherwise on random spots. Undo takes back one press at a time.</p>
       </div>
     </details>
@@ -319,6 +333,7 @@ details.fold>summary h2{flex:1 1 auto}
           <option value="tear">Tears and streaks</option>
           <option value="burn">Burn and blow out</option>
           <option value="bands">Colour bands only</option>
+          <option value="mono">Black and white</option>
         </select></label>
         <label>strength <input type="range" id="permI" min="1" max="5" value="3"></label>
       </div>
@@ -1083,6 +1098,50 @@ function burnLike(J, R, I, dir) {
 }
 OPS.burn = (J, R, I) => burnLike(J, R, I, -1);
 OPS.blow = (J, R, I) => burnLike(J, R, I, 1);
+/* black & white: colour lives in its own channels (Cb, Cr), brightness in Y.
+   ranges = list of [first, last] blocks, deg = 0..1 */
+const BW_HINTS = {
+  grey: 'Drains the colour. Lower amounts leave a faded tint.',
+  stripes: 'Drains the colour in random stripes, so grey bands cut through the picture.',
+  edges: 'Greys out the flat areas but keeps the colour fringes along edges, turned up.',
+  xerox: 'Black and white with pushed contrast and harsh detail, like a cheap photocopy.',
+  negative: 'Black and white with brightness inverted.',
+  onebit: 'Each block snaps to black or white. Higher amounts strip the detail inside the blocks too.',
+};
+function monoOp(J, ranges, mode, deg) {
+  const clampDC = v => Math.max(-2047, Math.min(2047, v)), clampAC = v => Math.max(-1023, Math.min(1023, v));
+  const qY = J.scan[0].q, c = J.coef;
+  ranges.forEach(([s, e]) => {
+    let mean = 0, n = 0;
+    if (mode === 'xerox' || mode === 'onebit') { for (let m = s; m <= e; m++) eachSlot(J, m, (b, si) => { if (si === 0) { mean += c[b]; n++; } }); mean = n ? mean / n : 0; }
+    for (let m = s; m <= e; m++) eachSlot(J, m, (b, si) => {
+      if (si > 0) { // colour
+        if (mode === 'edges') { c[b] = Math.round(c[b] * (1 - deg)); for (let k = 1; k < 64; k++) c[b + k] = clampAC(Math.round(c[b + k] * (1 + deg * 5))); }
+        else { const keep = (mode === 'grey' || mode === 'stripes') ? 1 - deg : 0; for (let k = 0; k < 64; k++) c[b + k] = Math.round(c[b + k] * keep); }
+        return;
+      }
+      if (mode === 'xerox') { // brightness: stretch contrast, sharpen
+        c[b] = clampDC(Math.round(mean + (c[b] - mean) * (1 + deg * 2.2)));
+        for (let k = 1; k < 64; k++) c[b + k] = clampAC(Math.round(c[b + k] * (1 + deg * 1.8)));
+      } else if (mode === 'negative') {
+        for (let k = 0; k < 64; k++) c[b + k] = -c[b + k];
+        if (deg < 1) c[b] = Math.round(c[b] * (0.4 + deg * 0.6)); // lower amounts: a flatter, greyer negative
+      } else if (mode === 'onebit') {
+        const amp = Math.round((35 + 75 * deg) * 8 / qY);
+        c[b] = c[b] >= mean ? clampDC(Math.round(mean + amp)) : clampDC(Math.round(mean - amp));
+        for (let k = 1; k < 64; k++) c[b + k] = Math.round(c[b + k] * (1 - deg * deg));
+      }
+    });
+  });
+}
+OPS.bw = (J, R, I) => {
+  const mode = $('bwMode').value, deg = +$('bwAmt').value / 100;
+  let ranges;
+  if (R) ranges = [R];
+  else if (mode === 'stripes') ranges = randRanges(J, 2 + Math.round(deg * 3) + Math.floor(I / 2), I);
+  else ranges = [[0, J.total - 1]];
+  monoOp(J, ranges, mode, deg);
+};
 OPS.recipe = (J, R, I) => STYLES[$('recipeSel').value](J, I, R);
 OPS.surprise = (J, R, I) => {
   const pool = ['bands', 'bands', 'burn', 'slide', 'drag', 'pixelate', 'crunch', 'flip'], used = new Set();
@@ -1206,6 +1265,15 @@ const STYLES = {
   tear(J, I, R = null) { OPS.slide(J, R, I); OPS.slide(J, R, I); if (Math.random() < .6) OPS.drag(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
   burn(J, I, R = null) { (Math.random() < .5 ? OPS.burn : OPS.blow)(J, R, I); if (Math.random() < .7) OPS.bands(J, R, I); },
   bands(J, I, R = null) { OPS.bands(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
+  mono(J, I, R = null) { // brightness glitches, then the colour drained, then one harsher black-and-white mode in places
+    OPS.bands(J, R, I); if (Math.random() < .5) OPS.slide(J, R, I); if (Math.random() < .3) OPS.crunch(J, R, I);
+    const all = R ? [R] : [[0, J.total - 1]];
+    monoOp(J, all, 'grey', 1);
+    if (Math.random() < .75) {
+      const mode = ['xerox', 'onebit', 'negative', 'edges'][rnd(4)];
+      monoOp(J, R ? [R] : (Math.random() < .5 ? all : randRanges(J, 1 + rnd(2), I)), mode, 0.5 + Math.random() * 0.5);
+    }
+  },
 };
 async function toBitmap(src) { // downscale big photos so memory stays sane
   const b0 = await createImageBitmap(src);
@@ -1411,6 +1479,8 @@ $('clearFrames').onclick = () => {
   RL.frames = []; RL.sel = -1; RL.cur = -1; clearTimeout(RL.timer); updateSrc(); renderFilm(); clearReel();
 };
 $('permBtn').onclick = () => generatePerms();
+const bwHint = () => { $('bwHint').textContent = BW_HINTS[$('bwMode').value]; };
+$('bwMode').addEventListener('change', bwHint); bwHint();
 $('skipSrc').onchange = renderFilm;
 
 async function recordVideo() {
