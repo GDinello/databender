@@ -13,16 +13,16 @@ img{max-width:100%}
 <title>Databender</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Major+Mono+Display&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Instrument+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: hex-editor workbench — raw file text on the left, the decoded picture pinned on the right; stacks on phones. */
 :root{
   --bg:#eceef1; --panel:#f8f9fb; --ink:#16181d; --muted:#5d6470; --line:#cfd4dc;
   --mag:#c81d62; --cyan:#0b7f97; --ok:#1d7f4e; --bad:#b4232c; --warn:#9a6400;
   --code-bg:#fbfcfd; --sel:rgba(200,29,98,.22);
-  --f-display:"Major Mono Display", ui-monospace, monospace;
-  --f-body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --f-mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --f-display:"Syne", "Instrument Sans", system-ui, sans-serif;
+  --f-body:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#111318; --panel:#181b22; --ink:#e6e8ee; --muted:#9299a6; --line:#2b303b;
@@ -41,9 +41,9 @@ button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 
 header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:14px}
-h1{font-family:var(--f-display);font-weight:400;font-size:26px;margin:0;letter-spacing:.02em;
+h1{font-family:var(--f-display);font-weight:800;font-size:30px;line-height:1.1;margin:0;letter-spacing:-.01em;
   text-shadow:-2px 0 0 color-mix(in srgb,var(--mag) 70%,transparent),2px 0 0 color-mix(in srgb,var(--cyan) 70%,transparent)}
-h1#logo{position:relative;display:inline-block;white-space:nowrap;width:calc(10ch + .3em);overflow:visible}
+h1#logo{position:relative;display:inline-block;white-space:nowrap;overflow:visible}
 h1#logo::before,h1#logo::after{content:attr(data-text);position:absolute;left:0;top:0;width:100%;pointer-events:none;opacity:0;text-shadow:none}
 h1#logo::before{color:var(--mag)}
 h1#logo::after{color:var(--cyan)}
@@ -130,7 +130,7 @@ textarea::selection{background:var(--sel)}
 @media (max-width:860px){.vwork{grid-template-columns:minmax(0,1fr)}.vview{order:-1;position:static!important}}
 .vcol{display:flex;flex-direction:column;gap:12px;min-width:0}
 .vpanel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.vpanel h2{margin:0;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+.vpanel h2{margin:0;font-family:var(--f-display);font-size:17px;font-weight:700;letter-spacing:-.01em;display:flex;gap:8px;align-items:baseline}
 .vpanel h2 .step{font-family:var(--f-mono);font-size:12px;color:var(--mag)}
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .row label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
@@ -162,6 +162,7 @@ textarea::selection{background:var(--sel)}
 .lab{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .lab-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lab-head strong{font-weight:600}
+details.fold>summary strong{font-family:var(--f-display);font-size:17px;font-weight:700;letter-spacing:-.01em}
 .lab-head label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-left:auto}
 .lab-head input{width:110px;accent-color:var(--mag)}
 .lab-btns{display:flex;flex-wrap:wrap;gap:6px}
@@ -1517,6 +1518,9 @@ document.querySelectorAll('details.fold').forEach(d => {
   d.addEventListener('toggle', () => { try { localStorage.setItem('databender-open-' + d.id, d.open ? '1' : '0'); } catch (e) {} });
 });
 
+
+// the logo's width is fixed once the font has loaded, so the glitching letters don't shove the rest of the header around
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { document.querySelectorAll('#logo').forEach(el => { el.style.minWidth = Math.ceil(el.getBoundingClientRect().width) + 'px'; }); });
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) {
   document.body.classList.add('coarse');
