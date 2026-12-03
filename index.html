@@ -165,6 +165,7 @@ textarea::selection{background:var(--sel)}
 details.fold>summary strong{font-family:var(--f-display);font-size:17px;font-weight:700;letter-spacing:-.01em}
 .lab-head label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-left:auto}
 .lab-head input{width:110px;accent-color:var(--mag)}
+.btn.bwsw::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:linear-gradient(90deg,#fff 50%,#111 50%);border:1px solid var(--muted)}
 .lab-btns{display:flex;flex-wrap:wrap;gap:6px}
 details.fold{display:block}
 details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;border-radius:4px}
@@ -262,7 +263,7 @@ details.fold>summary h2{flex:1 1 auto}
     <details class="lab fold" id="pLab" open>
       <summary><strong>Glitch lab</strong></summary>
       <div class="pbody" role="toolbar" aria-label="Glitch lab">
-      <div class="lab-head"><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
+      <div class="lab-head"><button class="btn bwsw" id="bwToggle" aria-pressed="false" title="While on, every effect, recipe and permutation comes out black and white">Black &amp; white</button><label for="labI">strength</label><input type="range" id="labI" min="1" max="5" value="3"><span id="labIv" class="mode">3</span></div>
       <div class="lab-btns">
         <button class="btn hot" data-op="bands" title="Shifts the average colour from a few points onward, so tinted bands stack down the picture">Colour bands</button>
         <button class="btn hot" data-op="burn" title="Drops the brightness so far that shadows (eyes, hair, clothes) clip to black and turn burnt red, keeping only the highlights">Burn</button>
@@ -272,6 +273,10 @@ details.fold>summary h2{flex:1 1 auto}
         <button class="btn" data-op="pixelate" title="Strips the detail out of blocks, leaving flat squares">Pixelate</button>
         <button class="btn" data-op="crunch" title="Boosts block detail until edges go harsh and blocky">Crunch</button>
         <button class="btn" data-op="flip" title="Inverts the colour of blocks while keeping their brightness">Flip hue</button>
+        <button class="btn" data-op="xerox" title="Pushes contrast and detail in places, like a cheap photocopy">Photocopy</button>
+        <button class="btn" data-op="negative" title="Inverts the brightness of stretches of the picture">Negative</button>
+        <button class="btn" data-op="onebit" title="Snaps blocks to dark or light, like a 1-bit screen">1-bit</button>
+        <button class="btn" data-op="stripes" title="Drains the colour in random stripes">Grey stripes</button>
         <button class="btn primary" data-op="surprise" title="Two or three of the above at once">Surprise me</button>
       </div>
       <div class="row">
@@ -281,24 +286,10 @@ details.fold>summary h2{flex:1 1 auto}
           <option value="tear">Tears and streaks</option>
           <option value="burn">Burn and blow out</option>
           <option value="bands">Colour bands only</option>
-          <option value="mono">Black and white</option>
         </select></label>
         <button class="btn primary" data-op="recipe">Generate</button>
         <label><input type="checkbox" id="reroll"> start from the original each time</label>
       </div>
-      <div class="row">
-        <label>black &amp; white <select id="bwMode">
-          <option value="grey" selected>Grey</option>
-          <option value="stripes">Grey stripes</option>
-          <option value="edges">Colour edges</option>
-          <option value="xerox">Photocopy</option>
-          <option value="negative">Negative</option>
-          <option value="onebit">1-bit blocks</option>
-        </select></label>
-        <label>amount <input type="range" id="bwAmt" min="10" max="100" value="100"></label>
-        <button class="btn" data-op="bw" id="bwBtn">Apply</button>
-      </div>
-      <p class="hint" id="bwHint"></p>
       <p class="hint">Each button works on your selection if you have one (drag on the picture), otherwise on random spots. Undo takes back one press at a time.</p>
       </div>
     </details>
@@ -333,11 +324,11 @@ details.fold>summary h2{flex:1 1 auto}
           <option value="tear">Tears and streaks</option>
           <option value="burn">Burn and blow out</option>
           <option value="bands">Colour bands only</option>
-          <option value="mono">Black and white</option>
         </select></label>
         <label>strength <input type="range" id="permI" min="1" max="5" value="3"></label>
       </div>
       <div class="row"><button class="btn primary" id="permBtn">Generate permutations</button><span class="mode" id="permProg"></span></div>
+      <label class="opts"><input type="checkbox" id="bwPerm"> Black &amp; white (same switch as in the editor)</label>
       <label class="opts"><input type="checkbox" id="skipSrc" checked> Leave source pictures out of the shuffle</label>
       </div>
     </details>
@@ -1100,15 +1091,7 @@ OPS.burn = (J, R, I) => burnLike(J, R, I, -1);
 OPS.blow = (J, R, I) => burnLike(J, R, I, 1);
 /* black & white: colour lives in its own channels (Cb, Cr), brightness in Y.
    ranges = list of [first, last] blocks, deg = 0..1 */
-const BW_HINTS = {
-  grey: 'Drains the colour. Lower amounts leave a faded tint.',
-  stripes: 'Drains the colour in random stripes, so grey bands cut through the picture.',
-  edges: 'Greys out the flat areas but keeps the colour fringes along edges, turned up.',
-  xerox: 'Black and white with pushed contrast and harsh detail, like a cheap photocopy.',
-  negative: 'Black and white with brightness inverted.',
-  onebit: 'Each block snaps to black or white. Higher amounts strip the detail inside the blocks too.',
-};
-function monoOp(J, ranges, mode, deg) {
+function monoOp(J, ranges, mode, deg, keepColour = false) {
   const clampDC = v => Math.max(-2047, Math.min(2047, v)), clampAC = v => Math.max(-1023, Math.min(1023, v));
   const qY = J.scan[0].q, c = J.coef;
   ranges.forEach(([s, e]) => {
@@ -1116,6 +1099,7 @@ function monoOp(J, ranges, mode, deg) {
     if (mode === 'xerox' || mode === 'onebit') { for (let m = s; m <= e; m++) eachSlot(J, m, (b, si) => { if (si === 0) { mean += c[b]; n++; } }); mean = n ? mean / n : 0; }
     for (let m = s; m <= e; m++) eachSlot(J, m, (b, si) => {
       if (si > 0) { // colour
+        if (keepColour) return;
         if (mode === 'edges') { c[b] = Math.round(c[b] * (1 - deg)); for (let k = 1; k < 64; k++) c[b + k] = clampAC(Math.round(c[b + k] * (1 + deg * 5))); }
         else { const keep = (mode === 'grey' || mode === 'stripes') ? 1 - deg : 0; for (let k = 0; k < 64; k++) c[b + k] = Math.round(c[b + k] * keep); }
         return;
@@ -1134,14 +1118,12 @@ function monoOp(J, ranges, mode, deg) {
     });
   });
 }
-OPS.bw = (J, R, I) => {
-  const mode = $('bwMode').value, deg = +$('bwAmt').value / 100;
-  let ranges;
-  if (R) ranges = [R];
-  else if (mode === 'stripes') ranges = randRanges(J, 2 + Math.round(deg * 3) + Math.floor(I / 2), I);
-  else ranges = [[0, J.total - 1]];
-  monoOp(J, ranges, mode, deg);
-};
+const monoRanges = (J, R, k, I) => R ? [R] : randRanges(J, k, I);
+OPS.xerox = (J, R, I) => monoOp(J, monoRanges(J, R, 1 + rnd(2), I), 'xerox', 0.3 + 0.14 * I, true);
+OPS.negative = (J, R, I) => monoOp(J, monoRanges(J, R, 1 + rnd(2), I), 'negative', 1, true);
+OPS.onebit = (J, R, I) => monoOp(J, monoRanges(J, R, 1 + rnd(2), I), 'onebit', 0.4 + 0.12 * I, true);
+OPS.stripes = (J, R, I) => monoOp(J, monoRanges(J, R, 2 + I, I), 'stripes', 1);
+OPS.grey = () => {}; // used when the switch is turned on: the switch itself drains the colour
 OPS.recipe = (J, R, I) => STYLES[$('recipeSel').value](J, I, R);
 OPS.surprise = (J, R, I) => {
   const pool = ['bands', 'bands', 'burn', 'slide', 'drag', 'pixelate', 'crunch', 'flip'], used = new Set();
@@ -1166,6 +1148,7 @@ async function runOp(name) {
     const a = bodyText.selectionStart, b = bodyText.selectionEnd;
     if (!fresh && b > a && MAP && MAP.exact && MAP.total === J.total) R = [byteToBlock(hdrText.value.length + a), byteToBlock(hdrText.value.length + b - 1)];
     OPS[name](J, R, strength());
+    if (S.bw) monoOp(J, [[0, J.total - 1]], 'grey', 1);
     const body = bytesToText(jpegEncode(J));
     snapshot();
     if (J.start !== hdrText.value.length) hdrText.value = bytesToText(bytes.subarray(0, J.start));
@@ -1265,15 +1248,6 @@ const STYLES = {
   tear(J, I, R = null) { OPS.slide(J, R, I); OPS.slide(J, R, I); if (Math.random() < .6) OPS.drag(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
   burn(J, I, R = null) { (Math.random() < .5 ? OPS.burn : OPS.blow)(J, R, I); if (Math.random() < .7) OPS.bands(J, R, I); },
   bands(J, I, R = null) { OPS.bands(J, R, I); if (Math.random() < .5) OPS.bands(J, R, I); },
-  mono(J, I, R = null) { // brightness glitches, then the colour drained, then one harsher black-and-white mode in places
-    OPS.bands(J, R, I); if (Math.random() < .5) OPS.slide(J, R, I); if (Math.random() < .3) OPS.crunch(J, R, I);
-    const all = R ? [R] : [[0, J.total - 1]];
-    monoOp(J, all, 'grey', 1);
-    if (Math.random() < .75) {
-      const mode = ['xerox', 'onebit', 'negative', 'edges'][rnd(4)];
-      monoOp(J, R ? [R] : (Math.random() < .5 ? all : randRanges(J, 1 + rnd(2), I)), mode, 0.5 + Math.random() * 0.5);
-    }
-  },
 };
 async function toBitmap(src) { // downscale big photos so memory stays sane
   const b0 = await createImageBitmap(src);
@@ -1367,6 +1341,7 @@ async function generatePerms(nOverride) {
     for (let k = 0; k < n; k++) {
       const J2 = Object.assign({}, J, { coef: J.coef.slice() });
       STYLES[style](J2, I);
+      if (S.bw) monoOp(J2, [[0, J2.total - 1]], 'grey', 1);
       const scan = jpegEncode(J2), bytes = new Uint8Array(J.start + scan.length);
       bytes.set(src.subarray(0, J.start)); bytes.set(scan, J.start);
       let bmp; try { bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })); } catch (e) { continue; }
@@ -1479,9 +1454,17 @@ $('clearFrames').onclick = () => {
   RL.frames = []; RL.sel = -1; RL.cur = -1; clearTimeout(RL.timer); updateSrc(); renderFilm(); clearReel();
 };
 $('permBtn').onclick = () => generatePerms();
-const bwHint = () => { $('bwHint').textContent = BW_HINTS[$('bwMode').value]; };
-$('bwMode').addEventListener('change', bwHint); bwHint();
 $('skipSrc').onchange = renderFilm;
+function setBW(on, apply) {
+  S.bw = on;
+  const t = $('bwToggle'); t.setAttribute('aria-pressed', on); t.textContent = on ? 'Black & white: on' : 'Black & white';
+  $('bwPerm').checked = on;
+  try { localStorage.setItem('databender-bw', on ? '1' : '0'); } catch (e) {}
+  if (on && apply && liveImg.naturalWidth) runOp('grey');
+}
+$('bwToggle').onclick = () => setBW(!S.bw, true);
+$('bwPerm').onchange = e => setBW(e.target.checked, false);
+try { if (localStorage.getItem('databender-bw') === '1') setBW(true, false); } catch (e) {}
 
 async function recordVideo() {
   if (RL.recording) return;
